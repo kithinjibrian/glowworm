@@ -1,3 +1,4 @@
+# The package manifest (Lugha spec §6).
 [package]
 name = "glowworm"
 version = "0.1.0"

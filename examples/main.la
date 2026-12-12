@@ -1,0 +1,6 @@
+// An example using glowworm. Run it with `lughac run examples/hello.la`.
+import glowworm;
+
+fun main(console: Console) {
+    console.println(glowworm.greet("world"));
+}

@@ -1,0 +1,7 @@
+// Tests for glowworm. Run them with `lughac test`.
+import glowworm;
+
+@test
+fun greets() {
+    assert_eq(glowworm.greet("world"), "Hello, world, from glowworm!");
+}
