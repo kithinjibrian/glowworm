@@ -90,6 +90,15 @@ struct Cents {
 impl gw.Scalar for Cents {
     fun zero(): Cents = Cents { amount: 0 };
     fun one(): Cents = Cents { amount: 1 };
+    fun checked_add(self, other: Cents): Option<Cents> = self.amount.checked_add(other.amount).map(
+        fun(amount) = Cents { amount },
+    );
+    fun checked_sub(self, other: Cents): Option<Cents> = self.amount.checked_sub(other.amount).map(
+        fun(amount) = Cents { amount },
+    );
+    fun checked_mul(self, other: Cents): Option<Cents> = self.amount.checked_mul(other.amount).map(
+        fun(amount) = Cents { amount },
+    );
 }
 
 impl Display for Cents {

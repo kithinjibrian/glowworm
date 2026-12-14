@@ -53,6 +53,11 @@ public enum ArrayError {
      * array's shape, then the shape asked for.
      */
     CantBroadcastTo(i64[], i64[]),
+    /**
+     * An arithmetic result didn't fit the element type. Holds its index in
+     * the result: the first in row-major order, when several didn't.
+     */
+    Overflow(i64[]),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -71,6 +76,7 @@ impl Display for ArrayError {
         .RepeatedAxis(axes, shape) => "axes {axes.debug()} name one axis of shape {shape.debug()} twice",
         .ShapeMismatch(a, b) => "shapes {a.debug()} and {b.debug()} can't be broadcast together",
         .CantBroadcastTo(from, to) => "shape {from.debug()} can't be broadcast to {to.debug()}",
+        .Overflow(index) => "arithmetic overflowed at index {index.debug()}",
     };
 }
 

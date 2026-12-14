@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Arithmetic:** `add`, `subtract`, `multiply` and `negative` work on whole arrays for any `Scalar`, broadcasting their shapes; an integer result that doesn't fit is an `Overflow` error naming its index, never a crash. `divide` is true division for floats (the new `Float` interface), giving infinity or NaN on division by zero. **`Scalar` gained `checked_add`, `checked_sub` and `checked_mul`: a type of your own that implements it must add them.**
 - **Broadcasting:** `broadcast_shapes(shapes)` gives the shape a list of shapes broadcast to, and `broadcast_to(a, shape)` repeats an array's values to fill a shape it broadcasts to. `zip_with` now broadcasts, so a `[2, 1]` column and a `[3]` row combine into a `[2, 3]` table. `ShapeMismatch` now means shapes that can't be broadcast together; `CantBroadcastTo` is new.
 - **Value-by-value functions:** `map(a, f)` makes an array of `f` of each value, and `zip_with(a, b, f)` of `f` of the values at each index of two same-shape arrays; the result's element type is whatever `f` returns, so `map` also converts between types. Arrays of different shapes are a `ShapeMismatch` error.
 - **Reshaping:** `reshape(a, shape)` gives an array a new shape of the same size, working out one `-1`; `flatten(a)` makes it one axis; `squeeze(a, axes)` takes out length-1 axes; `expand_dims(a, axis)` puts one in. The values and their order never change, and nothing is copied until one side is written to. New errors: `CantReshape`, `AxisOutOfRange`, `AxisNotLengthOne` and `RepeatedAxis`.

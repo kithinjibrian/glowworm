@@ -1,0 +1,126 @@
+/** Tests for arithmetic on whole arrays. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// [[1, 2, 3], [4, 5, 6]].
+fun ints(): gw.NdArray<i64> = made(gw.reshape(made(gw.arange(1, 7, 1)), [2, 3]));
+
+// [[0.5, 1.0, 1.5], [2.0, 2.5, 3.0]].
+fun floats(): gw.NdArray<f64> = gw.map(ints(), fun(x: i64): f64 = x.round<f64>() / 2.0);
+
+// [0, 10, 20].
+fun row(): gw.NdArray<i64> = made(gw.arange(0, 30, 10));
+
+// A 0-D array holding `value`.
+fun scalar<T>(value: T): gw.NdArray<T> {
+    let none: i64[] = [];
+    made(gw.from(none, [value]))
+}
+
+@test
+fun add_subtract_and_multiply_same_shapes() {
+    assert_eq("{made(gw.add(ints(), ints()))}", "array([[ 2,  4,  6],\n       [ 8, 10, 12]])");
+    assert_eq("{made(gw.subtract(ints(), ints()))}", "array([[0, 0, 0],\n       [0, 0, 0]])");
+    assert_eq("{made(gw.multiply(ints(), ints()))}", "array([[ 1,  4,  9],\n       [16, 25, 36]])");
+    assert_eq(made(made(gw.add(floats(), floats())).get([1, 2])), 6.0);
+    assert_eq(made(made(gw.subtract(floats(), floats())).get([0, 1])), 0.0);
+    assert_eq(made(made(gw.multiply(floats(), floats())).get([1, 0])), 4.0);
+}
+
+@test
+fun arithmetic_broadcasts() {
+    assert_eq("{made(gw.add(ints(), row()))}", "array([[ 1, 12, 23],\n       [ 4, 15, 26]])");
+    assert_eq(
+        "{made(gw.subtract(ints(), row()))}",
+        "array([[  1,  -8, -17],\n       [  4,  -5, -14]])",
+    );
+    assert_eq(
+        "{made(gw.multiply(scalar(2), ints()))}",
+        "array([[ 2,  4,  6],\n       [ 8, 10, 12]])",
+    );
+    assert_eq("{made(gw.subtract(ints(), scalar(1)))}", "array([[0, 1, 2],\n       [3, 4, 5]])");
+}
+
+@test
+fun arithmetic_refuses_shapes_that_dont_broadcast() {
+    let pair = made(gw.zeros<i64>([2]));
+    let mismatch = Some(gw.ArrayError.ShapeMismatch([2, 3], [2]));
+    assert_eq(error_of(gw.add(ints(), pair)), mismatch);
+    assert_eq(error_of(gw.subtract(ints(), pair)), mismatch);
+    assert_eq(error_of(gw.multiply(ints(), pair)), mismatch);
+}
+
+@test
+fun integer_overflow_is_an_error_naming_where() {
+    let big = made(gw.from([2], [1, i64.MAX]));
+    let ones = made(gw.ones<i64>([2]));
+    assert_eq(error_of(gw.add(big, ones)), Some(gw.ArrayError.Overflow([1])));
+    let small = made(gw.from([2], [i64.MIN, 0]));
+    assert_eq(error_of(gw.subtract(small, ones)), Some(gw.ArrayError.Overflow([0])));
+    let twos = made(gw.full([2], 2));
+    assert_eq(error_of(gw.multiply(big, twos)), Some(gw.ArrayError.Overflow([1])));
+    assert_eq(error_of(gw.multiply(small, twos)), Some(gw.ArrayError.Overflow([0])));
+}
+
+@test
+fun the_first_overflow_in_row_major_order_is_reported() {
+    let both = made(gw.from([2, 2], [0, i64.MAX, i64.MAX, 0]));
+    let ones = made(gw.ones<i64>([2, 2]));
+    assert_eq(error_of(gw.add(both, ones)), Some(gw.ArrayError.Overflow([0, 1])));
+}
+
+@test
+fun an_overflow_index_is_in_the_broadcast_shape() {
+    let ones = made(gw.ones<i64>([2, 2]));
+    assert_eq(error_of(gw.add(scalar(i64.MAX), ones)), Some(gw.ArrayError.Overflow([0, 0])));
+}
+
+@test
+fun floats_reach_infinity_instead_of_overflowing() {
+    // Near the largest f64, so doubling it passes the largest.
+    let sum = made(gw.add(scalar(1.0e308), scalar(1.0e308)));
+    assert_eq("{sum}", "array(inf)");
+}
+
+@test
+fun negative_turns_every_sign() {
+    assert_eq("{made(gw.negative(ints()))}", "array([[-1, -2, -3],\n       [-4, -5, -6]])");
+    assert_eq(made(made(gw.negative(floats())).get([0, 0])), -0.5);
+    let lowest = made(gw.from([1], [i64.MIN]));
+    assert_eq(error_of(gw.negative(lowest)), Some(gw.ArrayError.Overflow([0])));
+}
+
+@test
+fun divide_divides_floats_and_broadcasts() {
+    let x = made(gw.linspace(1.0, 4.0, 4));
+    assert_eq("{made(gw.divide(x, made(gw.full([4], 2.0))))}", "array([0.5, 1.0, 1.5, 2.0])");
+    assert_eq("{made(gw.divide(x, scalar(4.0)))}", "array([0.25,  0.5, 0.75,  1.0])");
+}
+
+@test
+fun divide_by_zero_follows_ieee_754() {
+    let x = made(gw.from([3], [1.0, -1.0, 0.0]));
+    let q = made(gw.divide(x, made(gw.zeros<f64>([3]))));
+    assert_eq("{q}", "array([ inf, -inf,  NaN])");
+}
+
+@test
+fun arithmetic_on_empty_and_0d_arrays() {
+    let e = made(gw.zeros<i64>([0, 3]));
+    assert_eq(made(gw.add(e, row())).shape(), [0, 3]);
+    assert_eq(made(gw.negative(e)).shape(), [0, 3]);
+    assert_eq("{made(gw.multiply(scalar(6), scalar(7)))}", "array(42)");
+    assert_eq("{made(gw.negative(scalar(5)))}", "array(-5)");
+    assert_eq("{made(gw.divide(scalar(1.0), scalar(4.0)))}", "array(0.25)");
+}

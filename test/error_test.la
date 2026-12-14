@@ -49,6 +49,7 @@ fun each_error_names_what_was_wrong() {
         "{gw.ArrayError.CantBroadcastTo([3], [3, 1])}",
         "shape [3] can't be broadcast to [3, 1]",
     );
+    assert_eq("{gw.ArrayError.Overflow([1])}", "arithmetic overflowed at index [1]");
 }
 
 // Makes an array where any kind of error may come back, as a caller's

@@ -1,0 +1,86 @@
+/**
+ * Arithmetic on whole arrays, value by value, with shapes broadcast as in
+ * `zip_with`. Integer results that don't fit are an error naming where, never
+ * a crash; float results follow IEEE 754.
+ *
+ * Doesn't divide integers: `divide` is true division, for floats.
+ */
+
+import array { NdArray, trusted };
+import elementwise { map, zip_with };
+import error { ArrayError };
+import scalar { Float, Scalar };
+
+/**
+ * Adds `a` and `b` value by value, broadcasting their shapes.
+ *
+ * Errors: `ShapeMismatch` when the shapes can't be broadcast together;
+ * `Overflow` holding the first index, in row-major order, whose sum doesn't
+ * fit the element type.
+ */
+public fun add<T: Scalar>(a: NdArray<T>, b: NdArray<T>): Result<NdArray<T>, ArrayError> = all_fit(
+    zip_with(a, b, fun(x, y) = x.checked_add(y))?,
+);
+
+/** Subtracts `b` from `a` value by value, broadcasting. Errors: as `add`. */
+public fun subtract<T: Scalar>(
+    a: NdArray<T>,
+    b: NdArray<T>,
+): Result<NdArray<T>, ArrayError> = all_fit(zip_with(a, b, fun(x, y) = x.checked_sub(y))?);
+
+/** Multiplies `a` and `b` value by value, broadcasting. Errors: as `add`. */
+public fun multiply<T: Scalar>(
+    a: NdArray<T>,
+    b: NdArray<T>,
+): Result<NdArray<T>, ArrayError> = all_fit(zip_with(a, b, fun(x, y) = x.checked_mul(y))?);
+
+/**
+ * Turns the sign of every value of `a`, as zero minus it.
+ *
+ * Errors: `Overflow` holding the first index whose negation doesn't fit, such
+ * as `i64.MIN`'s.
+ */
+public fun negative<T: Scalar>(a: NdArray<T>): Result<NdArray<T>, ArrayError> = all_fit(
+    map(a, fun(x) = T.zero().checked_sub(x)),
+);
+
+/**
+ * Divides `a` by `b` value by value, broadcasting, for floats. Dividing by
+ * zero gives infinity or NaN, as IEEE 754 says.
+ *
+ * Errors: `ShapeMismatch` when the shapes can't be broadcast together.
+ */
+public fun divide<T: Float + Num>(
+    a: NdArray<T>,
+    b: NdArray<T>,
+): Result<NdArray<T>, ArrayError> = zip_with(a, b, fun(x, y) = x / y);
+
+// The values of `results` when every one fit, or `Overflow` at the index of
+// the first, in row-major order, that didn't.
+fun all_fit<T>(results: NdArray<Option<T>>): Result<NdArray<T>, ArrayError> {
+    let checked = results.values();
+    let mut values: T[] = [];
+    for position in 0..checked.len {
+        match checked[position] {
+            .Some(value) => values.push(value),
+            .None => {
+                return Err(ArrayError.Overflow(index_of(position, results.shape())));
+            }
+        }
+    }
+    Ok(trusted(results.shape(), values))
+}
+
+// The index, one entry per axis, of flat `position` in a row-major array of
+// `shape`.
+fun index_of(position: i64, shape: i64[]): i64[] {
+    let mut index = [0; shape.len];
+    let mut rest = position;
+    let mut axis = shape.len - 1;
+    while axis >= 0 {
+        index[axis] = rest % shape[axis];
+        rest /= shape[axis];
+        axis -= 1;
+    }
+    index
+}

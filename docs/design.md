@@ -43,7 +43,7 @@ An array holds one type `T`, chosen when the program is compiled. There is no ru
 
 Lugha's own `Num` bound covers only its built-in number types and can't produce a zero or a one, so glowworm has its own interfaces:
 
-- **`Scalar`**: `zero()`, `one()`, and checked `add`, `subtract`, `multiply` and `divide` returning `Option`. Implemented for `i64` and `f64` first; other types when a use asks for them.
+- **`Scalar`**: `zero()`, `one()`, and `checked_add`, `checked_sub` and `checked_mul` returning `Option`; checked division joins with `floor_divide`. Implemented for `i64` and `f64` first; other types when a use asks for them.
 - **`Float`**, beside it: `sqrt`, `exp`, `log`, NaN checks and conversion from `i64`, which `mean` needs.
 
 **Integer arithmetic on values is checked.** Lugha panics on `i64` overflow and on integer division by zero, so an unchecked `sum` or `divide` would crash on values the caller passed, breaking rule 2. Integer operations go through `Scalar`'s checked forms and return an error naming the position that failed. Float operations need no check: they give `inf` or `NaN`, as IEEE 754 says. NumPy wraps integers silently instead; glowworm's rule is stricter.
@@ -51,6 +51,8 @@ Lugha's own `Num` bound covers only its built-in number types and can't produce 
 ## Arithmetic
 
 Arithmetic is named functions returning a `Result`: `add(a, b)`, `subtract`, `multiply`, `divide` and the rest. Two arrays of different shapes are combined by **broadcasting**, as the array API standard defines it: shapes are aligned from the last axis, and each pair of dimensions must be equal or one of them 1. Shapes that can't be broadcast are an error naming both.
+
+**`divide` is true division, for floats only**, as the array API defines it: it gives `-3.5` for `-7 / 2`. glowworm doesn't promote integers to floats, so integers have no `divide`. Their division is the array API's `floor_divide`, which rounds down (not toward zero, as Lugha's `/` does) and refuses division by zero; it comes with its own PRP.
 
 **There are no operators between two arrays.** In Lugha an operator such as `+` must return the array itself, not a `Result`, so `a + b` on two arrays of different shapes could only panic. Every library surveyed panics there instead. Operators can be added later without breaking anyone's code; taking them away could not be done without breaking it.
 

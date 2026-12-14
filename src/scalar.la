@@ -1,30 +1,55 @@
 /**
- * What glowworm needs from an element type beyond holding it: its zero and
- * its one.
+ * What glowworm needs from an element type beyond holding it: a zero, a one,
+ * and arithmetic that says when a result doesn't fit; and which types are
+ * floats.
  *
- * Doesn't do arithmetic: checked arithmetic joins when array arithmetic does.
+ * Doesn't do the arithmetic on arrays: that is `arith`'s.
  */
 
 /**
- * An element type with a zero and a one, which `zeros` and `ones` fill with.
- * Implemented for `i64` and `f64`; a caller may implement it for a type of
- * their own.
+ * An element type with a zero and a one, which `zeros` and `ones` fill with,
+ * and arithmetic that gives `None` instead of a value that doesn't fit, which
+ * `add`, `subtract`, `multiply` and `negative` use. Implemented for `i64` and
+ * `f64`; a caller may implement it for a type of their own.
  */
 public interface Scalar {
     /** Returns the value that adding changes nothing by. */
     fun zero(): Self;
     /** Returns the value that multiplying changes nothing by. */
     fun one(): Self;
+    /** Returns `self + other`, or `None` when it doesn't fit the type. */
+    fun checked_add(self, other: Self): Option<Self>;
+    /** Returns `self - other`, or `None` when it doesn't fit the type. */
+    fun checked_sub(self, other: Self): Option<Self>;
+    /** Returns `self · other`, or `None` when it doesn't fit the type. */
+    fun checked_mul(self, other: Self): Option<Self>;
 }
 
-/** `0` and `1`. */
+/** `0` and `1`, with Lugha's own checked arithmetic. */
 impl Scalar for i64 {
     fun zero(): i64 = 0;
     fun one(): i64 = 1;
+    fun checked_add(self, other: i64): Option<i64> = self.checked_add(other);
+    fun checked_sub(self, other: i64): Option<i64> = self.checked_sub(other);
+    fun checked_mul(self, other: i64): Option<i64> = self.checked_mul(other);
 }
 
-/** `0.0` and `1.0`. */
+/**
+ * `0.0` and `1.0`. Float arithmetic always fits: past the largest float it
+ * gives infinity, as IEEE 754 says, so the checked forms never give `None`.
+ */
 impl Scalar for f64 {
     fun zero(): f64 = 0.0;
     fun one(): f64 = 1.0;
+    fun checked_add(self, other: f64): Option<f64> = Some(self + other);
+    fun checked_sub(self, other: f64): Option<f64> = Some(self - other);
+    fun checked_mul(self, other: f64): Option<f64> = Some(self * other);
 }
+
+/**
+ * A floating-point element type: the types `divide` accepts. Implemented for
+ * `f64`.
+ */
+public interface Float {}
+
+impl Float for f64 {}
