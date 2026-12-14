@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Reading an array's shape:** `shape()`, `ndim()` and `size()` give an array's dimensions, its number of axes and its number of values. Its fields are now private, so `from` is the only way to make an array.
 - **Fix: a huge shape crashed `from`.** A shape whose size overflows an `i64`, such as `[2^32, 2^32]`, now returns an error naming the shape instead of crashing. A dimension of 0 doesn't hide the overflow.
 - **The array type is exported:** callers can name `NdArray`, for example in a function that takes or returns an array.
 - **Printing:** an array prints as `array([…])`, its values in row-major order. The shape isn't shown, so a 2 × 3 array and a 6-long one print the same.

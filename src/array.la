@@ -4,17 +4,40 @@
  * Doesn't do arithmetic on arrays.
  */
 
-/** An n-dimensional array: a shape and its values stored flat, in row-major order. */
+/**
+ * An n-dimensional array: a shape and its values stored flat, in row-major order.
+ *
+ * Its fields are private so that every array is made through `from`, which
+ * checks that the shape fits the values.
+ */
 public struct NdArray<T> {
-    shape: i64[],
-    data: T[],
+    private shape: i64[],
+    private data: T[],
+}
+
+impl<T> NdArray<T> {
+    /** Returns the dimensions, one per axis; `[]` for a 0-D array. */
+    public fun shape(self): i64[] = self.shape;
+
+    /** Returns the number of axes; 0 for a 0-D array. */
+    public fun ndim(self): i64 = self.shape.len;
+
+    /**
+     * Returns the number of values: the product of the dimensions, so 1 for a
+     * 0-D array and 0 when any dimension is 0.
+     */
+    public fun size(self): i64 {
+        // The shape always fits the values, so their count is the product
+        // without multiplying again.
+        self.data.len
+    }
 }
 
 // The number of values a shape holds, or `None` when it can't be counted in
 // an `i64`. An empty shape is 0-D and holds one. A dimension of 0 empties
 // the array, but it is left out of the product rather than ending it, so it
 // can't hide other dimensions whose product overflows.
-fun size(shape: i64[]): Option<i64> {
+fun count(shape: i64[]): Option<i64> {
     let mut product: i64 = 1;
     let mut empty = false;
     for dimension of shape {
@@ -48,11 +71,11 @@ public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, string> {
     if shape.any(fun(x) = x < 0) {
         return Err("shape {shape.debug()} has a negative dimension");
     }
-    match size(shape) {
+    match count(shape) {
         .None => {
             return Err("shape {shape.debug()} is too large");
         }
-        .Some(count) => if count != data.len {
+        .Some(expected) => if expected != data.len {
             return Err("{data.len} values don't fill shape {shape.debug()}");
         },
     }

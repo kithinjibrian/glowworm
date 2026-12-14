@@ -1,0 +1,51 @@
+/** Tests for reading an array's shape, rank and size. */
+import glowworm as gw;
+
+@test
+fun reads_the_shape_rank_and_size() {
+    match gw.from([2, 3], [1, 2, 3, 4, 5, 6]) {
+        .Ok(a) => {
+            assert_eq(a.shape(), [2, 3]);
+            assert_eq(a.ndim(), 2);
+            assert_eq(a.size(), 6);
+        }
+        .Err(e) => panic(e),
+    }
+}
+
+@test
+fun a_0d_array_has_no_axes_and_one_value() {
+    match gw.from([], [7]) {
+        .Ok(a) => {
+            let none: i64[] = [];
+            assert_eq(a.shape(), none);
+            assert_eq(a.ndim(), 0);
+            assert_eq(a.size(), 1);
+        }
+        .Err(e) => panic(e),
+    }
+}
+
+@test
+fun a_dimension_of_0_holds_no_values() {
+    let empty: i64[] = [];
+    match gw.from([0, 4], empty) {
+        .Ok(a) => {
+            assert_eq(a.ndim(), 2);
+            assert_eq(a.size(), 0);
+        }
+        .Err(e) => panic(e),
+    }
+}
+
+@test
+fun writing_to_the_returned_shape_leaves_the_array_alone() {
+    match gw.from([2, 3], [1, 2, 3, 4, 5, 6]) {
+        .Ok(a) => {
+            let mut shape = a.shape();
+            shape[0] = 99;
+            assert_eq(a.shape(), [2, 3]);
+        }
+        .Err(e) => panic(e),
+    }
+}
