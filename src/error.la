@@ -32,9 +32,23 @@ public enum ArrayError {
      * stop and the step.
      */
     RangeTooLong(i64, i64, i64),
+    /**
+     * A shape can't hold exactly an array's values. Holds the array's shape,
+     * then the shape asked for.
+     */
+    CantReshape(i64[], i64[]),
+    /** An axis isn't one of the array's. Holds the axis as given, then the shape. */
+    AxisOutOfRange(i64, i64[]),
+    /**
+     * An axis to squeeze out has a length other than 1. Holds the axis as
+     * given, then the shape.
+     */
+    AxisNotLengthOne(i64, i64[]),
+    /** Two axes given name the same axis. Holds the axes as given, then the shape. */
+    RepeatedAxis(i64[], i64[]),
 } with Eq
 
-/** Prints the error as a sentence naming the shape, count or index involved. */
+/** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
 impl Display for ArrayError {
     fun show(self): string = match self {
         .NegativeDimension(shape) => "shape {shape.debug()} has a negative dimension",
@@ -44,6 +58,10 @@ impl Display for ArrayError {
         .IndexOutOfRange(index, shape) => "index {index.debug()} is out of range for shape {shape.debug()}",
         .ZeroStep(start, stop) => "a range from {start} to {stop} can't have a step of 0",
         .RangeTooLong(start, stop, step) => "a range from {start} to {stop} by {step} has too many values to count",
+        .CantReshape(from, to) => "can't reshape shape {from.debug()} into {to.debug()}",
+        .AxisOutOfRange(axis, shape) => "axis {axis} is out of range for shape {shape.debug()}",
+        .AxisNotLengthOne(axis, shape) => "axis {axis} of shape {shape.debug()} can't be squeezed: its length isn't 1",
+        .RepeatedAxis(axes, shape) => "axes {axes.debug()} name one axis of shape {shape.debug()} twice",
     };
 }
 

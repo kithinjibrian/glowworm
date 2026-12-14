@@ -36,6 +36,10 @@ impl<T> NdArray<T> {
         self.data.len
     }
 
+    // The values in row-major order, for glowworm's other modules to build
+    // new arrays from. Sharing them copies nothing until one side writes.
+    fun values(self): T[] = self.data;
+
     /**
      * Returns the value at `index`, which has one entry per axis; a negative
      * entry counts from the end of its axis, so `[-1, -1]` is the last value.

@@ -1,0 +1,127 @@
+/**
+ * Giving an array a new shape that holds the same values in the same
+ * row-major order: any shape of the same size, flat, with length-1 axes taken
+ * out, or with one put in.
+ *
+ * Doesn't reorder values: transposing and joining arrays live elsewhere.
+ */
+
+import array { NdArray, check_shape, trusted };
+import error { ArrayError };
+
+/**
+ * Gives `a`'s values the shape `shape`. One entry may be `-1`, which becomes
+ * whatever length makes the sizes match. The new array shares `a`'s values
+ * until either is written to.
+ *
+ * Errors: `NegativeDimension` when an entry is below 0 and not `-1`;
+ * `ShapeTooLarge` when the other entries' product doesn't fit in an `i64`;
+ * `CantReshape` when the shape can't hold exactly `a`'s values: its size
+ * differs, it has two `-1`s, or the other entries don't fix the `-1` because
+ * their product is 0 or doesn't divide `a`'s size.
+ */
+public fun reshape<T>(a: NdArray<T>, shape: i64[]): Result<NdArray<T>, ArrayError> {
+    if shape.any(fun(x) = x < -1) {
+        return Err(ArrayError.NegativeDimension(shape));
+    }
+    let unknowns = shape.filter(fun(x) = x == -1).len;
+    if unknowns > 1 {
+        return Err(ArrayError.CantReshape(a.shape(), shape));
+    }
+    let known = shape.map(fun(x) = if x == -1 { 1 } else { x });
+    let known_count = match check_shape(known) {
+        .Ok(count) => count,
+        .Err(_) => {
+            return Err(ArrayError.ShapeTooLarge(shape));
+        }
+    };
+
+    let size = a.size();
+    if unknowns == 0 {
+        if known_count != size {
+            return Err(ArrayError.CantReshape(a.shape(), shape));
+        }
+        return Ok(trusted(shape, a.values()));
+    }
+    // With a 0 among the others, every length for -1 gives size 0, so none
+    // is the answer.
+    if known_count == 0 || size % known_count != 0 {
+        return Err(ArrayError.CantReshape(a.shape(), shape));
+    }
+    let worked_out = shape.map(fun(x) = if x == -1 { size / known_count } else { x });
+    Ok(trusted(worked_out, a.values()))
+}
+
+/** Gives `a`'s values as one axis, in row-major order. `a` is unchanged. */
+public fun flatten<T>(a: NdArray<T>): NdArray<T> = trusted([a.size()], a.values());
+
+/**
+ * Removes the axes `axes` from `a`, each of length 1. A negative axis counts
+ * from the end. `[]` removes nothing.
+ *
+ * Errors: `AxisOutOfRange` when an axis isn't one of `a`'s; `RepeatedAxis`
+ * when two entries name the same axis, however written; `AxisNotLengthOne`
+ * when a named axis has a length other than 1.
+ */
+public fun squeeze<T>(a: NdArray<T>, axes: i64[]): Result<NdArray<T>, ArrayError> {
+    let shape = a.shape();
+    let mut removed = [false; shape.len];
+    for axis of axes {
+        let at = match normalize_axis(axis, shape.len) {
+            .Some(at) => at,
+            .None => {
+                return Err(ArrayError.AxisOutOfRange(axis, shape));
+            }
+        };
+        if removed[at] {
+            return Err(ArrayError.RepeatedAxis(axes, shape));
+        }
+        if shape[at] != 1 {
+            return Err(ArrayError.AxisNotLengthOne(axis, shape));
+        }
+        removed[at] = true;
+    }
+    let mut kept: i64[] = [];
+    for i in 0..shape.len {
+        if !removed[i] {
+            kept.push(shape[i]);
+        }
+    }
+    Ok(trusted(kept, a.values()))
+}
+
+/**
+ * Inserts an axis of length 1 into `a` at position `axis` of the result, so
+ * `axis` runs from `-(ndim + 1)` to `ndim`; a negative one counts from the
+ * end of the result.
+ *
+ * Errors: `AxisOutOfRange` when `axis` is outside that range.
+ */
+public fun expand_dims<T>(a: NdArray<T>, axis: i64): Result<NdArray<T>, ArrayError> {
+    let shape = a.shape();
+    let at = match normalize_axis(axis, shape.len + 1) {
+        .Some(at) => at,
+        .None => {
+            return Err(ArrayError.AxisOutOfRange(axis, shape));
+        }
+    };
+    let mut expanded: i64[] = [];
+    for i in 0..shape.len + 1 {
+        if i == at {
+            expanded.push(1);
+        }
+        if i < shape.len {
+            expanded.push(shape[i]);
+        }
+    }
+    Ok(trusted(expanded, a.values()))
+}
+
+// `axis` as a position from 0 among `ndim` axes, counting a negative one from
+// the end, or `None` when it names none of them.
+fun normalize_axis(axis: i64, ndim: i64): Option<i64> {
+    if axis < -ndim || axis >= ndim {
+        return None;
+    }
+    if axis < 0 { Some(axis + ndim) } else { Some(axis) }
+}

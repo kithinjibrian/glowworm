@@ -6,4 +6,5 @@
 public import array { NdArray, from };
 public import create { arange, eye, full, full_like, linspace, ones, ones_like, zeros, zeros_like };
 public import error { ArrayError };
+public import manip { expand_dims, flatten, reshape, squeeze };
 public import scalar { Scalar };
