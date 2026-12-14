@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Reading and writing one value:** `get(index)` reads the value at an index, one entry per axis, and `set(index, value)` writes it; a negative entry counts from the end of its axis. A wrong number of entries is `WrongIndexCount` and an entry outside its axis is `IndexOutOfRange`, both holding the index as given and the shape. Copies taken before a `set` keep their values.
 - **Printing:** an array prints as NumPy does: values nested by axis inside `array(…)` and right-aligned to a common width; `array(7)` for a 0-D array; `array([], shape=[0, 4])` for an empty one with more than one axis; and past 1000 values, the first and last three entries of each long axis with the shape after. Long lines aren't wrapped yet, and floats print as Lugha prints them.
 - **Errors say what kind they are (changes `from`'s error type):** `from` returns an `ArrayError` instead of a string, with a variant per check (`NegativeDimension`, `ShapeTooLarge`, `WrongValueCount`) holding the shape and count involved. The messages printed are unchanged, and `?` passes it up as Lugha's `Error`.
 - **Reading an array's shape:** `shape()`, `ndim()` and `size()` give an array's dimensions, its number of axes and its number of values. Its fields are now private, so `from` is the only way to make an array.

@@ -1,5 +1,6 @@
 /**
- * The array type and the ways to make one, each checking that the shape fits its values.
+ * The array type, the ways to make one, each checking that the shape fits its
+ * values, and reading and writing one value by its index.
  *
  * Doesn't do arithmetic on arrays.
  */
@@ -34,6 +35,53 @@ impl<T> NdArray<T> {
         // without multiplying again.
         self.data.len
     }
+
+    /**
+     * Returns the value at `index`, which has one entry per axis; a negative
+     * entry counts from the end of its axis, so `[-1, -1]` is the last value.
+     * A 0-D array takes `[]`.
+     *
+     * Errors: `WrongIndexCount` when `index` doesn't have one entry per axis;
+     * `IndexOutOfRange` when an entry is outside its axis.
+     */
+    public fun get(self, index: i64[]): Result<T, ArrayError> {
+        let at = offset_of(self.shape, index)?;
+        Ok(self.data[at])
+    }
+
+    /**
+     * Writes `value` at `index`, read as `get` reads it. Copies of the array
+     * taken earlier keep their values.
+     *
+     * Errors: as `get`; on an error the array is unchanged.
+     */
+    public fun set(mut self, index: i64[], value: T): Result<(), ArrayError> {
+        let at = offset_of(self.shape, index)?;
+        self.data[at] = value;
+        Ok(())
+    }
+}
+
+// Where the value at `index` sits in the flat, row-major values of an array
+// of `shape`, after turning negative entries around. The result is below the
+// array's size, which `from` proved fits in an `i64`, so it can't overflow.
+fun offset_of(shape: i64[], index: i64[]): Result<i64, ArrayError> {
+    if index.len != shape.len {
+        return Err(ArrayError.WrongIndexCount(index, shape));
+    }
+    let mut offset = 0;
+    for axis in 0..shape.len {
+        let length = shape[axis];
+        let mut entry = index[axis];
+        if entry < -length || entry >= length {
+            return Err(ArrayError.IndexOutOfRange(index, shape));
+        }
+        if entry < 0 {
+            entry += length;
+        }
+        offset = offset * length + entry;
+    }
+    Ok(offset)
 }
 
 // The number of values a shape holds, or `None` when it can't be counted in

@@ -1,0 +1,105 @@
+/** Tests for reading and writing one value of an array by its index. */
+import glowworm as gw;
+
+// A [2, 3] array holding 1 to 6.
+fun two_by_three(): gw.NdArray<i64> = match gw.from([2, 3], [1, 2, 3, 4, 5, 6]) {
+    .Ok(a) => a,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// The value in `r`, or a panic naming the error.
+fun value_of<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+@test
+fun get_reads_values_in_row_major_order() {
+    let a = two_by_three();
+    let mut read: i64[] = [];
+    for i in 0..2 {
+        for j in 0..3 {
+            read.push(value_of(a.get([i, j])));
+        }
+    }
+    assert_eq(read, [1, 2, 3, 4, 5, 6]);
+}
+
+@test
+fun get_counts_a_negative_index_from_the_end() {
+    let a = two_by_three();
+    assert_eq(value_of(a.get([-1, -1])), 6);
+    assert_eq(value_of(a.get([-2, -3])), 1);
+    assert_eq(value_of(a.get([-1, 0])), 4);
+}
+
+@test
+fun get_refuses_an_index_out_of_range() {
+    let a = two_by_three();
+    assert_eq(error_of(a.get([0, 3])), Some(gw.ArrayError.IndexOutOfRange([0, 3], [2, 3])));
+    assert_eq(error_of(a.get([2, 0])), Some(gw.ArrayError.IndexOutOfRange([2, 0], [2, 3])));
+    // One before -3 on an axis of 3, kept as the caller wrote it.
+    assert_eq(error_of(a.get([0, -4])), Some(gw.ArrayError.IndexOutOfRange([0, -4], [2, 3])));
+}
+
+@test
+fun get_refuses_the_wrong_number_of_indexes() {
+    let a = two_by_three();
+    assert_eq(error_of(a.get([1])), Some(gw.ArrayError.WrongIndexCount([1], [2, 3])));
+    assert_eq(
+        error_of(a.get([0, 0, 0])),
+        Some(gw.ArrayError.WrongIndexCount([0, 0, 0], [2, 3])),
+    );
+}
+
+@test
+fun a_0d_array_takes_no_indexes() {
+    let z = value_of(gw.from([], [7]));
+    let none: i64[] = [];
+    assert_eq(value_of(z.get(none)), 7);
+    assert_eq(error_of(z.get([0])), Some(gw.ArrayError.WrongIndexCount([0], none)));
+}
+
+@test
+fun an_empty_array_has_no_index_in_range() {
+    let empty: i64[] = [];
+    let e = value_of(gw.from([0, 4], empty));
+    assert_eq(error_of(e.get([0, 0])), Some(gw.ArrayError.IndexOutOfRange([0, 0], [0, 4])));
+}
+
+@test
+fun set_changes_that_value_and_no_other() {
+    let mut a = two_by_three();
+    assert(a.set([0, 1], 20).is_ok());
+    assert_eq(value_of(a.get([0, 1])), 20);
+    assert_eq("{a}", "array([[ 1, 20,  3],\n       [ 4,  5,  6]])");
+}
+
+@test
+fun set_counts_a_negative_index_from_the_end() {
+    let mut a = two_by_three();
+    assert(a.set([-1, -1], 60).is_ok());
+    assert_eq(value_of(a.get([1, 2])), 60);
+}
+
+@test
+fun set_refuses_a_bad_index_and_changes_nothing() {
+    let mut a = two_by_three();
+    assert_eq(error_of(a.set([0, 3], 9)), Some(gw.ArrayError.IndexOutOfRange([0, 3], [2, 3])));
+    assert_eq(error_of(a.set([1], 9)), Some(gw.ArrayError.WrongIndexCount([1], [2, 3])));
+    assert_eq("{a}", "{two_by_three()}");
+}
+
+@test
+fun a_copy_taken_before_set_keeps_its_value() {
+    let mut a = two_by_three();
+    let before = a;
+    assert(a.set([0, 1], 20).is_ok());
+    assert_eq(value_of(before.get([0, 1])), 2);
+}

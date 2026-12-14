@@ -15,6 +15,14 @@ fun each_error_names_what_was_wrong() {
         "{gw.ArrayError.WrongValueCount([2, 3], 3)}",
         "3 values don't fill shape [2, 3]",
     );
+    assert_eq(
+        "{gw.ArrayError.WrongIndexCount([1], [2, 3])}",
+        "index [1] needs one entry per axis of shape [2, 3]",
+    );
+    assert_eq(
+        "{gw.ArrayError.IndexOutOfRange([0, 3], [2, 3])}",
+        "index [0, 3] is out of range for shape [2, 3]",
+    );
 }
 
 // Makes an array where any kind of error may come back, as a caller's

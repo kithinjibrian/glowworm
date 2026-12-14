@@ -18,14 +18,23 @@ public enum ArrayError {
     ShapeTooLarge(i64[]),
     /** The number of values given doesn't fill the shape. Holds the shape, then the number given. */
     WrongValueCount(i64[], i64),
+    /** An index didn't have one entry per axis. Holds the index, then the shape. */
+    WrongIndexCount(i64[], i64[]),
+    /**
+     * An index entry was outside its axis: at or past its length, or before
+     * minus its length. Holds the index as given, then the shape.
+     */
+    IndexOutOfRange(i64[], i64[]),
 } with Eq
 
-/** Prints the error as a sentence naming the shape and count involved. */
+/** Prints the error as a sentence naming the shape, count or index involved. */
 impl Display for ArrayError {
     fun show(self): string = match self {
         .NegativeDimension(shape) => "shape {shape.debug()} has a negative dimension",
         .ShapeTooLarge(shape) => "shape {shape.debug()} is too large",
         .WrongValueCount(shape, given) => "{given} values don't fill shape {shape.debug()}",
+        .WrongIndexCount(index, shape) => "index {index.debug()} needs one entry per axis of shape {shape.debug()}",
+        .IndexOutOfRange(index, shape) => "index {index.debug()} is out of range for shape {shape.debug()}",
     };
 }
 
