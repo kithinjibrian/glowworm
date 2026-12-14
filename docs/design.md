@@ -82,7 +82,9 @@ array([[1, 2, 3],
        [4, 5, 6]])
 ```
 
-A 0-D array prints its one value, `array(7)`. An array of more than 1000 values is shortened to its first and last three along each axis, with `...` between and its shape shown after. Today's printing is flat and shows no shape, so `[2, 3]` and `[6]` holding the same values print the same; the printing above replaces it.
+A 0-D array prints its one value, `array(7)`. An array of more than 1000 values is shortened to its first and last three along each axis, with `...` between and its shape shown after, as `shape=[110, 10]`: shapes are written as glowworm writes them everywhere, not as Python tuples. An empty array has no values to show its shape by, so one with more than one axis prints it: `array([], shape=[0, 4])`. No `dtype` is printed, since the element type is in the array's type. Printing keeps no settings: the threshold and edge counts are fixed at NumPy's defaults.
+
+Lines longer than 75 characters wrap, and floats line up on their decimal points, as in NumPy; both are still to come, and until then a row prints on one line and a float as Lugha prints it.
 
 ## Views
 

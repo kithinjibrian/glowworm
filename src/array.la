@@ -5,6 +5,7 @@
  */
 
 import error { ArrayError };
+import format { show_array };
 
 /**
  * An n-dimensional array: a shape and its values stored flat, in row-major order.
@@ -85,10 +86,12 @@ public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, ArrayError> {
     Ok(NdArray { shape, data })
 }
 
-/** Prints an array as `array([…])`, its values in row-major order, without its shape. */
+/**
+ * Prints an array as NumPy does: values nested by axis inside `array(…)`,
+ * right-aligned to a common width; `array(7)` for a 0-D array; and, past 1000
+ * values, the first and last three entries of each long axis with the shape
+ * after.
+ */
 impl<T: Display> Display for NdArray<T> {
-    fun show(self): string {
-        let str = self.data.map(fun(x) = "{x}").join(", ");
-        "array([{str}])"
-    }
+    fun show(self): string = show_array(self.shape, self.data);
 }
