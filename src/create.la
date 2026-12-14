@@ -1,8 +1,7 @@
 /**
  * Ways to make an array without writing out its values: filled with one
- * value, with zeros or with ones, or shaped like another array.
- *
- * Doesn't make ranges or identity matrices.
+ * value, with zeros or with ones, shaped like another array, as a range of
+ * evenly spaced numbers, or with ones on a diagonal.
  */
 
 import array { NdArray, check_shape, trusted };
@@ -37,3 +36,94 @@ public fun zeros_like<T: Scalar>(a: NdArray<T>): NdArray<T> = full_like(a, T.zer
 
 /** Makes an array of `a`'s shape with every value one. `a` is unchanged. */
 public fun ones_like<T: Scalar>(a: NdArray<T>): NdArray<T> = full_like(a, T.one());
+
+/**
+ * Makes the 1-D array `start, start + step, …` of every value before `stop`
+ * when `step` is positive, or after it when negative. `stop` is never
+ * included, and a step that walks away from `stop` gives an empty array.
+ *
+ * Errors: `ZeroStep` when `step` is 0; `RangeTooLong` when the number of
+ * values can't be counted in an `i64`.
+ */
+public fun arange(start: i64, stop: i64, step: i64): Result<NdArray<i64>, ArrayError> {
+    if step == 0 {
+        return Err(ArrayError.ZeroStep(start, stop));
+    }
+    let length = match range_length(start, stop, step) {
+        .Some(length) => length,
+        .None => {
+            return Err(ArrayError.RangeTooLong(start, stop, step));
+        }
+    };
+    let mut values = [start; length];
+    // Every value lies between start and stop, so none of these overflow.
+    for i in 1..length {
+        values[i] = values[i - 1] + step;
+    }
+    Ok(trusted([length], values))
+}
+
+// The number of values `arange` gives, or `None` when it doesn't fit an
+// `i64`. `stop - start` overflows `i64` when the two are far apart, so the
+// distance is taken in `u64`, where the larger minus the smaller always fits.
+fun range_length(start: i64, stop: i64, step: i64): Option<i64> {
+    let (low, high, stride) = if step > 0 {
+        (start, stop, step.truncate<u64>())
+    } else {
+        // `0 - step` in `u64` is the step's size, even for `i64.MIN`.
+        let zero: u64 = 0;
+        (stop, start, zero.wrapping_sub(step.truncate<u64>()))
+    };
+    if high <= low {
+        return Some(0);
+    }
+    let distance = high.truncate<u64>().wrapping_sub(low.truncate<u64>());
+    ((distance - 1) / stride + 1).try_into<i64>()
+}
+
+/**
+ * Makes the 1-D array of `num` evenly spaced values from `start` to `stop`,
+ * both included. One value gives `[start]` and none an empty array. The last
+ * value is `stop` exactly, never a rounding away from it.
+ *
+ * Errors: `NegativeDimension` when `num` is below 0.
+ */
+public fun linspace(start: f64, stop: f64, num: i64): Result<NdArray<f64>, ArrayError> {
+    let count = check_shape([num])?;
+    let mut values = [start; count];
+    if count > 1 {
+        // Lugha has no `as` from `i64` to `f64`; `round` is exact for any
+        // count an array can hold.
+        let step = (stop - start) / (count - 1).round<f64>();
+        for i in 1..count - 1 {
+            values[i] = start + i.round<f64>() * step;
+        }
+        values[count - 1] = stop;
+    }
+    Ok(trusted([num], values))
+}
+
+/**
+ * Makes an `n_rows` by `n_cols` array with ones where the column is the row
+ * plus `k` and zeros elsewhere: `k` 0 is the main diagonal, positive above it
+ * and negative below. A `k` that misses the array gives all zeros.
+ *
+ * Errors: `NegativeDimension` when a size is below 0; `ShapeTooLarge` when
+ * `n_rows · n_cols` doesn't fit in an `i64`.
+ */
+public fun eye<T: Scalar>(n_rows: i64, n_cols: i64, k: i64): Result<NdArray<T>, ArrayError> {
+    let shape = [n_rows, n_cols];
+    let count = check_shape(shape)?;
+    let mut values = [T.zero(); count];
+    // Only a `k` that reaches some column is used, so `row + k` can't
+    // overflow however large the caller's `k` is.
+    if k > -n_rows && k < n_cols {
+        for row in 0..n_rows {
+            let col = row + k;
+            if col >= 0 && col < n_cols {
+                values[row * n_cols + col] = T.one();
+            }
+        }
+    }
+    Ok(trusted(shape, values))
+}

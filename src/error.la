@@ -25,6 +25,13 @@ public enum ArrayError {
      * minus its length. Holds the index as given, then the shape.
      */
     IndexOutOfRange(i64[], i64[]),
+    /** A range was asked for with a step of 0. Holds the start, then the stop. */
+    ZeroStep(i64, i64),
+    /**
+     * A range has more values than an `i64` can count. Holds the start, the
+     * stop and the step.
+     */
+    RangeTooLong(i64, i64, i64),
 } with Eq
 
 /** Prints the error as a sentence naming the shape, count or index involved. */
@@ -35,6 +42,8 @@ impl Display for ArrayError {
         .WrongValueCount(shape, given) => "{given} values don't fill shape {shape.debug()}",
         .WrongIndexCount(index, shape) => "index {index.debug()} needs one entry per axis of shape {shape.debug()}",
         .IndexOutOfRange(index, shape) => "index {index.debug()} is out of range for shape {shape.debug()}",
+        .ZeroStep(start, stop) => "a range from {start} to {stop} can't have a step of 0",
+        .RangeTooLong(start, stop, step) => "a range from {start} to {stop} by {step} has too many values to count",
     };
 }
 

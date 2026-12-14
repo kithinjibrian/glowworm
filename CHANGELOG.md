@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Ranges and diagonals:** `arange(start, stop, step)` makes the integers from `start` up to, not including, `stop`; `linspace(start, stop, num)` makes `num` evenly spaced floats with both ends included and the last exactly `stop`; `eye(n_rows, n_cols, k)` makes ones on a diagonal and zeros elsewhere. A step of 0 is a `ZeroStep` error and a range too long to count a `RangeTooLong` one.
 - **Filled arrays:** `full(shape, value)`, `zeros(shape)` and `ones(shape)` make an array with every value the same, refusing the same shapes as `from`; `full_like`, `zeros_like` and `ones_like` take the shape of an array you have. `zeros` and `ones` need the element type to be a `Scalar`, which `i64` and `f64` are and a type of your own can be.
 - **Reading and writing one value:** `get(index)` reads the value at an index, one entry per axis, and `set(index, value)` writes it; a negative entry counts from the end of its axis. A wrong number of entries is `WrongIndexCount` and an entry outside its axis is `IndexOutOfRange`, both holding the index as given and the shape. Copies taken before a `set` keep their values.
 - **Printing:** an array prints as NumPy does: values nested by axis inside `array(…)` and right-aligned to a common width; `array(7)` for a 0-D array; `array([], shape=[0, 4])` for an empty one with more than one axis; and past 1000 values, the first and last three entries of each long axis with the shape after. Long lines aren't wrapped yet, and floats print as Lugha prints them.

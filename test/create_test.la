@@ -100,3 +100,93 @@ impl Display for Cents {
 fun a_callers_own_type_can_be_a_scalar() {
     assert_eq("{made(gw.zeros<Cents>([2]))}", "array([0c, 0c])");
 }
+
+// The values of a 1-D array, read with `get`.
+fun values_of<T>(a: gw.NdArray<T>): T[] {
+    let mut values: T[] = [];
+    for i in 0..a.size() {
+        values.push(made(a.get([i])));
+    }
+    values
+}
+
+@test
+fun arange_counts_up_to_but_not_including_stop() {
+    assert_eq(values_of(made(gw.arange(0, 5, 1))), [0, 1, 2, 3, 4]);
+    // 9 + 3 passes 10, so 9 is the last.
+    assert_eq(values_of(made(gw.arange(0, 10, 3))), [0, 3, 6, 9]);
+}
+
+@test
+fun arange_counts_down_with_a_negative_step() {
+    assert_eq(values_of(made(gw.arange(5, 0, -2))), [5, 3, 1]);
+}
+
+@test
+fun arange_is_empty_when_stop_is_never_reached() {
+    assert_eq(made(gw.arange(5, 5, 1)).shape(), [0]);
+    assert_eq(made(gw.arange(0, 5, -1)).shape(), [0]);
+    assert_eq(made(gw.arange(5, 0, 1)).shape(), [0]);
+}
+
+@test
+fun arange_refuses_a_step_of_0() {
+    assert_eq(error_of(gw.arange(0, 5, 0)), Some(gw.ArrayError.ZeroStep(0, 5)));
+}
+
+@test
+fun arange_counts_ranges_across_all_of_i64() {
+    // 2^64 - 1 values: too many to count in an i64.
+    assert_eq(
+        error_of(gw.arange(i64.MIN, i64.MAX, 1)),
+        Some(gw.ArrayError.RangeTooLong(i64.MIN, i64.MAX, 1)),
+    );
+    // The same span in steps of 2^62 is four values, though the span itself
+    // doesn't fit in an i64.
+    assert_eq(made(gw.arange(i64.MIN, i64.MAX, 4611686018427387904)).shape(), [4]);
+    assert_eq(values_of(made(gw.arange(i64.MAX, i64.MIN, i64.MIN))), [i64.MAX, -1]);
+}
+
+@test
+fun linspace_spaces_values_evenly_with_both_ends() {
+    assert_eq(values_of(made(gw.linspace(0.0, 1.0, 5))), [0.0, 0.25, 0.5, 0.75, 1.0]);
+    assert_eq(values_of(made(gw.linspace(1.0, 0.0, 3))), [1.0, 0.5, 0.0]);
+}
+
+@test
+fun linspace_of_one_or_no_values() {
+    assert_eq(values_of(made(gw.linspace(2.0, 3.0, 1))), [2.0]);
+    assert_eq(made(gw.linspace(0.0, 1.0, 0)).shape(), [0]);
+    assert_eq(error_of(gw.linspace(0.0, 1.0, -1)), Some(gw.ArrayError.NegativeDimension([-1])));
+}
+
+@test
+fun linspace_ends_on_stop_exactly() {
+    // 0.0 + 3 × 0.3 is 0.8999999999999999 in floating point.
+    let values = values_of(made(gw.linspace(0.0, 0.9, 4)));
+    assert_eq(values[3], 0.9);
+}
+
+@test
+fun eye_puts_ones_on_the_diagonal() {
+    assert_eq(
+        "{made(gw.eye<i64>(3, 3, 0))}",
+        "array([[1, 0, 0],\n       [0, 1, 0],\n       [0, 0, 1]])",
+    );
+    assert_eq("{made(gw.eye<i64>(2, 3, 1))}", "array([[0, 1, 0],\n       [0, 0, 1]])");
+    assert_eq("{made(gw.eye<f64>(2, 2, -1))}", "array([[0.0, 0.0],\n       [1.0, 0.0]])");
+}
+
+@test
+fun eye_with_a_diagonal_past_the_array_is_all_zeros() {
+    assert_eq("{made(gw.eye<i64>(2, 3, 3))}", "array([[0, 0, 0],\n       [0, 0, 0]])");
+    assert_eq("{made(gw.eye<i64>(2, 3, -2))}", "array([[0, 0, 0],\n       [0, 0, 0]])");
+    // So far off that working out a position would overflow.
+    assert_eq("{made(gw.eye<i64>(2, 3, i64.MAX))}", "array([[0, 0, 0],\n       [0, 0, 0]])");
+    assert_eq("{made(gw.eye<i64>(2, 3, i64.MIN))}", "array([[0, 0, 0],\n       [0, 0, 0]])");
+}
+
+@test
+fun eye_refuses_a_bad_shape() {
+    assert_eq(error_of(gw.eye<i64>(-1, 2, 0)), Some(gw.ArrayError.NegativeDimension([-1, 2])));
+}

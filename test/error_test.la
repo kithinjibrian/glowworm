@@ -23,6 +23,11 @@ fun each_error_names_what_was_wrong() {
         "{gw.ArrayError.IndexOutOfRange([0, 3], [2, 3])}",
         "index [0, 3] is out of range for shape [2, 3]",
     );
+    assert_eq("{gw.ArrayError.ZeroStep(0, 5)}", "a range from 0 to 5 can't have a step of 0");
+    assert_eq(
+        "{gw.ArrayError.RangeTooLong(i64.MIN, i64.MAX, 1)}",
+        "a range from -9223372036854775808 to 9223372036854775807 by 1 has too many values to count",
+    );
 }
 
 // Makes an array where any kind of error may come back, as a caller's
