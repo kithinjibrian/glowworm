@@ -117,22 +117,31 @@ fun count(shape: i64[]): Option<i64> {
  * dimensions. They are checked in that order.
  */
 public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, ArrayError> {
+    let expected = check_shape(shape)?;
+    if expected != data.len {
+        return Err(ArrayError.WrongValueCount(shape, data.len));
+    }
+    Ok(NdArray { shape, data })
+}
+
+// Checks that every dimension of `shape` is 0 or more and that its number of
+// values can be counted in an `i64`, and gives that number. Every way to make
+// an array goes through here, so all refuse the same shapes.
+fun check_shape(shape: i64[]): Result<i64, ArrayError> {
     // Two negative dimensions multiply to a positive size, so the size check
     // alone would let them through: refuse a negative dimension first.
     if shape.any(fun(x) = x < 0) {
         return Err(ArrayError.NegativeDimension(shape));
     }
     match count(shape) {
-        .None => {
-            return Err(ArrayError.ShapeTooLarge(shape));
-        }
-        .Some(expected) => if expected != data.len {
-            return Err(ArrayError.WrongValueCount(shape, data.len));
-        },
+        .Some(values) => Ok(values),
+        .None => Err(ArrayError.ShapeTooLarge(shape)),
     }
-
-    Ok(NdArray { shape, data })
 }
+
+// Makes an array without checking it: the caller must already know that
+// `shape` passes `check_shape` and that `values` fills it.
+fun trusted<T>(shape: i64[], values: T[]): NdArray<T> = NdArray { shape, data: values };
 
 /**
  * Prints an array as NumPy does: values nested by axis inside `array(…)`,

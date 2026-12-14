@@ -1,0 +1,39 @@
+/**
+ * Ways to make an array without writing out its values: filled with one
+ * value, with zeros or with ones, or shaped like another array.
+ *
+ * Doesn't make ranges or identity matrices.
+ */
+
+import array { NdArray, check_shape, trusted };
+import error { ArrayError };
+import scalar { Scalar };
+
+/**
+ * Makes an array of `shape` with every value `value`.
+ *
+ * Errors: `NegativeDimension` when a dimension is below 0; `ShapeTooLarge`
+ * when the product of the non-zero dimensions doesn't fit in an `i64`.
+ */
+public fun full<T>(shape: i64[], value: T): Result<NdArray<T>, ArrayError> {
+    let count = check_shape(shape)?;
+    Ok(trusted(shape, [value; count]))
+}
+
+/** Makes an array of `shape` with every value zero. Errors: as `full`. */
+public fun zeros<T: Scalar>(shape: i64[]): Result<NdArray<T>, ArrayError> = full(shape, T.zero());
+
+/** Makes an array of `shape` with every value one. Errors: as `full`. */
+public fun ones<T: Scalar>(shape: i64[]): Result<NdArray<T>, ArrayError> = full(shape, T.one());
+
+/** Makes an array of `a`'s shape with every value `value`. `a` is unchanged. */
+public fun full_like<T>(a: NdArray<T>, value: T): NdArray<T> {
+    // `a`'s shape has passed the checks already, so this can't fail.
+    trusted(a.shape(), [value; a.size()])
+}
+
+/** Makes an array of `a`'s shape with every value zero. `a` is unchanged. */
+public fun zeros_like<T: Scalar>(a: NdArray<T>): NdArray<T> = full_like(a, T.zero());
+
+/** Makes an array of `a`'s shape with every value one. `a` is unchanged. */
+public fun ones_like<T: Scalar>(a: NdArray<T>): NdArray<T> = full_like(a, T.one());

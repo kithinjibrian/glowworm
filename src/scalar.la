@@ -1,0 +1,30 @@
+/**
+ * What glowworm needs from an element type beyond holding it: its zero and
+ * its one.
+ *
+ * Doesn't do arithmetic: checked arithmetic joins when array arithmetic does.
+ */
+
+/**
+ * An element type with a zero and a one, which `zeros` and `ones` fill with.
+ * Implemented for `i64` and `f64`; a caller may implement it for a type of
+ * their own.
+ */
+public interface Scalar {
+    /** Returns the value that adding changes nothing by. */
+    fun zero(): Self;
+    /** Returns the value that multiplying changes nothing by. */
+    fun one(): Self;
+}
+
+/** `0` and `1`. */
+impl Scalar for i64 {
+    fun zero(): i64 = 0;
+    fun one(): i64 = 1;
+}
+
+/** `0.0` and `1.0`. */
+impl Scalar for f64 {
+    fun zero(): f64 = 0.0;
+    fun one(): f64 = 1.0;
+}

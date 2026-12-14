@@ -1,0 +1,102 @@
+/** Tests for making arrays filled with one value. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// A [2, 3] array holding 1 to 6.
+fun two_by_three(): gw.NdArray<i64> = made(gw.from([2, 3], [1, 2, 3, 4, 5, 6]));
+
+@test
+fun full_fills_every_value() {
+    let a = made(gw.full([2, 3], 7));
+    assert_eq(a.shape(), [2, 3]);
+    assert_eq("{a}", "array([[7, 7, 7],\n       [7, 7, 7]])");
+}
+
+@test
+fun full_takes_any_element_type() {
+    assert_eq("{made(gw.full([2], true))}", "array([true, true])");
+    assert_eq("{made(gw.full([2], 0.5))}", "array([0.5, 0.5])");
+}
+
+@test
+fun zeros_and_ones_by_the_type_written() {
+    assert_eq("{made(gw.zeros<i64>([3]))}", "array([0, 0, 0])");
+    assert_eq("{made(gw.ones<i64>([3]))}", "array([1, 1, 1])");
+    assert_eq("{made(gw.zeros<f64>([2]))}", "array([0.0, 0.0])");
+    assert_eq("{made(gw.ones<f64>([2]))}", "array([1.0, 1.0])");
+}
+
+@test
+fun zeros_and_ones_by_the_type_of_the_result() {
+    let z: gw.NdArray<f64> = made(gw.zeros([2]));
+    let o: gw.NdArray<i64> = made(gw.ones([2]));
+    assert_eq("{z}", "array([0.0, 0.0])");
+    assert_eq("{o}", "array([1, 1])");
+}
+
+@test
+fun a_0d_array_holds_its_one_value() {
+    let none: i64[] = [];
+    assert_eq("{made(gw.zeros<i64>(none))}", "array(0)");
+    assert_eq("{made(gw.full(none, 5))}", "array(5)");
+}
+
+@test
+fun a_dimension_of_0_holds_no_values() {
+    let e = made(gw.zeros<i64>([0, 4]));
+    assert_eq(e.shape(), [0, 4]);
+    assert_eq(e.size(), 0);
+}
+
+@test
+fun every_creator_refuses_a_bad_shape() {
+    let negative = Some(gw.ArrayError.NegativeDimension([-1, 2]));
+    assert_eq(error_of(gw.full([-1, 2], 0)), negative);
+    assert_eq(error_of(gw.zeros<i64>([-1, 2])), negative);
+    assert_eq(error_of(gw.ones<i64>([-1, 2])), negative);
+
+    let huge = [4294967296, 4294967296];
+    let too_large = Some(gw.ArrayError.ShapeTooLarge(huge));
+    assert_eq(error_of(gw.full(huge, 0)), too_large);
+    assert_eq(error_of(gw.zeros<i64>(huge)), too_large);
+    assert_eq(error_of(gw.ones<i64>(huge)), too_large);
+}
+
+@test
+fun like_forms_take_the_shape_and_leave_the_original() {
+    let a = two_by_three();
+    assert_eq("{gw.zeros_like(a)}", "array([[0, 0, 0],\n       [0, 0, 0]])");
+    assert_eq("{gw.ones_like(a)}", "array([[1, 1, 1],\n       [1, 1, 1]])");
+    assert_eq("{gw.full_like(a, 9)}", "array([[9, 9, 9],\n       [9, 9, 9]])");
+    assert_eq("{a}", "{two_by_three()}");
+}
+
+// A caller's own number type, to show it can be a Scalar.
+struct Cents {
+    amount: i64,
+}
+
+impl gw.Scalar for Cents {
+    fun zero(): Cents = Cents { amount: 0 };
+    fun one(): Cents = Cents { amount: 1 };
+}
+
+impl Display for Cents {
+    fun show(self): string = "{self.amount}c";
+}
+
+@test
+fun a_callers_own_type_can_be_a_scalar() {
+    assert_eq("{made(gw.zeros<Cents>([2]))}", "array([0c, 0c])");
+}
