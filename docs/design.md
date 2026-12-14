@@ -1,15 +1,17 @@
 # glowworm's design
 
-glowworm is a library of n-dimensional arrays in Lugha. This document says what an array is, the rules every part of the library keeps, and the questions still open. What it decides is followed; an open question is settled with the owner before the work that depends on it starts, and moves into the decided part when it is.
+glowworm is a library of n-dimensional arrays in Lugha. This document says what an array is, the rules every part of the library keeps, and how each part works. Some parts are built and some are planned: what has shipped is in the changelog. What this document decides is followed; a question it doesn't answer is settled and written in here before the work that depends on it.
+
+The choices below lean on a survey of NumPy, Rust ndarray, Julia, xtensor, gonum, Nx and the Python array API standard. Where a choice goes against what most of them do, it says why.
 
 ## What an array is
 
 An `NdArray<T>` is a **shape** and a **flat list of values** that fills it.
 
-- **The shape** is an `i64[]` of dimensions, one per axis. Its length is the array's rank, and the rank is not part of the type: a 2-D and a 3-D array of `i64` are both `NdArray<i64>`.
+- **The shape** is an `i64[]` of dimensions, one per axis. Its length is the array's rank, and the rank is not part of the type: a 2-D and a 3-D array of `i64` are both `NdArray<i64>`. There is no separate matrix type; one can be built on `NdArray` if a use ever asks for it.
 - **The values** are stored flat in **row-major order**: the last axis changes fastest. In a shape `[2, 3]`, the value at `[i, j]` is the value at `i * 3 + j`.
 - **Its size** is the product of its dimensions. A shape `[]` is a 0-D array and holds one value. A dimension of 0 makes an array that holds none.
-- **Element types are generic.** An array holds one type `T`, chosen when the program is compiled. There is no runtime element type and no promotion between types.
+- **The fields are private.** Only `array.la` sees `shape` and `data`. Other modules use package-visible accessors and one package-visible constructor that trusts its caller, so the check that a shape fits its values lives in one file. (Unmarked fields in Lugha are visible to the whole package; NumPy deprecated direct access to its fields for the same reason.)
 
 Lugha's arrays are values on a shared, copy-on-write buffer: copying an `NdArray` copies no values, and a write copies the buffer only while it is shared. So an array handed to `from` is never changed through the `NdArray`, and the `NdArray` is never changed by later writes to the caller's array.
 
@@ -17,111 +19,83 @@ Lugha's arrays are values on a shared, copy-on-write buffer: copying an `NdArray
 
 1. **An array's shape always fits its values.** Every public way to make or change an array checks this, so no other function has to.
 2. **A bad input is a value, not a crash.** A shape, index or value the caller passed that the library can't use returns a `Result` error saying what went wrong, naming the shape or index. The library never panics on what a caller passed.
-3. **Operations touch nothing outside themselves.** Making and working on arrays take no capabilities (`Console`, `Fs`, `Clock`), so the same inputs always give the same answer.
+3. **Operations touch nothing outside themselves.** Making and working on arrays take no capabilities (`Console`, `Fs`, `Clock`), so the same inputs always give the same answer. glowworm calls no C, so a program using it never has to grant `allow = ["ffi"]`.
+
+## Errors
+
+Errors are an `ArrayError` enum, one variant per kind of failure, each carrying the shapes, axis or index involved, with `Display` giving a message that names them. Callers can tell errors apart without matching text. `from` returns `string` errors today; it moves to `ArrayError` before any other function returns errors, so only one function changes.
 
 ## Making an array
 
 `from(shape, values)` makes an array and checks the shape, in this order:
 
 1. **A negative dimension is refused**, naming the shape. This comes first because two negative dimensions multiply to a positive size: `[-2, -3]` would otherwise pass with six values.
-2. **A shape whose size can't be counted in an `i64` is refused**, naming the shape. Lugha panics on integer overflow, so the size is a checked product. A dimension of 0 is left out of that product rather than ending it, so `[0, 2^32, 2^32]` is refused even though it would hold nothing: its other dimensions still can't be counted. NumPy does the same ([ctors.c](https://github.com/numpy/numpy/blob/main/numpy/_core/src/multiarray/ctors.c)).
+2. **A shape whose size can't be counted in an `i64` is refused**, naming the shape. Lugha panics on integer overflow, so the size is a checked product. A dimension of 0 is left out of that product rather than ending it, so `[0, 2^32, 2^32]` is refused even though it would hold nothing: its other dimensions still can't be counted. NumPy does the same.
 3. **A number of values that isn't the size is refused**, naming both.
 
-## Arithmetic between two arrays
+A shape that can be counted but is too large to allocate, such as `[2^31, 2^31]` for `full`, is not refused: there is no portable limit to check against, and any fixed cap would refuse arrays some machine can hold. That is a known limit, and allocation crashes as Lugha does.
 
-**There are no operators between two arrays for now.** In Lugha an operator such as `+` must return the array itself, not a `Result`, so `a + b` on two arrays of different shapes could only panic, breaking rule 2. Arithmetic between two arrays is a named function returning a `Result`, such as `add(a, b)`.
+The other ways to make an array (`full`, `zeros`, `ones`, `arange`, `linspace`, `eye` and the `_like` forms) run the same shape checks.
 
-Every library surveyed (Rust ndarray, gonum, Julia, Nx) panics on a shape mismatch in `a + b` instead. Operators can be added later without breaking anyone's code, once real use shows how much the nested calls cost; taking them away could not be done without breaking it.
+## Element types
+
+An array holds one type `T`, chosen when the program is compiled. There is no runtime element type and no promotion between types: both sides of an operation have the same `T`, and converting is an explicit `map`. The array API standard leaves promotion between integers and floats undefined, so this meets it.
+
+Lugha's own `Num` bound covers only its built-in number types and can't produce a zero or a one, so glowworm has its own interfaces:
+
+- **`Scalar`**: `zero()`, `one()`, and checked `add`, `subtract`, `multiply` and `divide` returning `Option`. Implemented for `i64` and `f64` first; other types when a use asks for them.
+- **`Float`**, beside it: `sqrt`, `exp`, `log`, NaN checks and conversion from `i64`, which `mean` needs.
+
+**Integer arithmetic on values is checked.** Lugha panics on `i64` overflow and on integer division by zero, so an unchecked `sum` or `divide` would crash on values the caller passed, breaking rule 2. Integer operations go through `Scalar`'s checked forms and return an error naming the position that failed. Float operations need no check: they give `inf` or `NaN`, as IEEE 754 says. NumPy wraps integers silently instead; glowworm's rule is stricter.
+
+## Arithmetic
+
+Arithmetic is named functions returning a `Result`: `add(a, b)`, `subtract`, `multiply`, `divide` and the rest. Two arrays of different shapes are combined by **broadcasting**, as the array API standard defines it: shapes are aligned from the last axis, and each pair of dimensions must be equal or one of them 1. Shapes that can't be broadcast are an error naming both.
+
+**There are no operators between two arrays.** In Lugha an operator such as `+` must return the array itself, not a `Result`, so `a + b` on two arrays of different shapes could only panic. Every library surveyed panics there instead. Operators can be added later without breaking anyone's code; taking them away could not be done without breaking it.
+
+**Operators between an array and a single value are allowed:** `a * 2.0`, `a + 1.0`, `a - 1.0`, `a / 2.0` and `-a` keep the array's shape, so they can't fail on shape. For floats they can't fail at all. For integers they could overflow, and an operator can't return an error, so these operators are for `Float` types only; integers use the named functions.
+
+## Reading and slicing
+
+Lugha can't overload `a[i]` on a struct, so values are read and written with methods:
+
+- **`get(index)` and `set(index, value)`** take one index per axis. A negative index counts from the end. A wrong number of indexes, or an index out of range, is an error.
+- **`slice(a, [..])`** takes one small value per axis: `at(i)` picks one position and drops the axis, `range(start, stop, step)` keeps a stretch of it, `all()` keeps all of it, `new_axis()` adds an axis of length 1, and one `ellipsis()` stands for every axis not named.
+
+Slices follow **Python's rules**, which the array API standard uses: stops are exclusive, bounds outside the axis clip to it, and a negative step walks backwards with Python's defaults. A step of 0 is an error. Rust ndarray applies the step after the range instead, so `1..3` with step `-1` gives `[2, 1]` where Python gives nothing; glowworm follows Python because most users will have learned slicing there.
+
+## Names
+
+Functions take the array API standard's names, revision 2025.12: `permute_dims`, `matrix_transpose`, `expand_dims`, `squeeze`, `concat`, `stack`, `broadcast_to`, `matmul`, `vecdot`, `sum`, `argmax`, and so on. The standard is versioned and not tied to Python, and leaves error handling out of scope, so returning a `Result` doesn't conflict with it. Operations are free functions, as `from` is; cheap accessors (`shape()`, `ndim()`, `size()`, `get`) are methods. `from` keeps its name: it is the standard's `asarray`.
+
+## Reductions
+
+Reductions (`sum`, `prod`, `min`, `max`, `mean`, `argmin`, `argmax`, `all`, `any`) work over the whole array or along one axis, and can keep the reduced axis as length 1. Over an empty array, `sum` gives 0, `prod` gives 1, `all` gives true and `any` false: each is the value that changes nothing. `min`, `max`, `argmin`, `argmax` and `mean` have no such value, so they return an error. NumPy gives `NaN` with a warning for `mean`; an error says what happened. `argmin` and `argmax` give the first position on a tie. A float `sum` adds in pairs, as NumPy does, to keep rounding error small.
 
 ## Printing
 
-An array prints as `array([…])` with its values in row-major order, separated by `, `. The shape isn't shown, so `[2, 3]` and `[6]` holding the same values print the same. Whether that changes is question 5.
+An array prints as NumPy does, so it reads the same to someone coming from there: values nested by axis inside `array(…)`, aligned to a common width, as in
 
----
+```text
+array([[1, 2, 3],
+       [4, 5, 6]])
+```
+
+A 0-D array prints its one value, `array(7)`. An array of more than 1000 values is shortened to its first and last three along each axis, with `...` between and its shape shown after. Today's printing is flat and shows no shape, so `[2, 3]` and `[6]` holding the same values print the same; the printing above replaces it.
+
+## Views
+
+Until views exist, every reshape, transpose, slice and broadcast copies values.
+
+Views add `strides: i64[]` and `offset: i64` to an array, counted in elements and signed, over the same shared buffer. A value at `[i0, …, in]` is at `offset + Σ i_k · strides_k`. A stride of 0 repeats values along an axis, which is how broadcasting avoids copies; a negative stride reverses an axis. The lowest and highest positions an array can reach must lie inside the buffer, the rule Rust ndarray keeps, and every slice, transpose and reshape of a valid array keeps it, so it is checked only where an array is made. Whether an array is contiguous is worked out from its shape and strides, never stored. Logical order stays row-major whatever the strides.
+
+A view shares its buffer until it is written to, then gets its own copy: **a write never reaches the array a view was taken from.** That is what Lugha's arrays do already, and it rules out NumPy's surprise writes through views and through broadcasts. There is one array type, not Rust ndarray's separate owned and view types. Writing into part of an array is an explicit `set_slice`.
+
+## Matrix multiply
+
+`matmul` follows the array API standard: a 1-D argument is treated as a row or a column and its added axis removed after, the axes before the last two broadcast, and 0-D arguments or inner dimensions that don't match are errors. It is a plain loop in i-k-j order, so the inner loop walks rows of both arrays in memory order. Fast multiply through BLAS would make every program using glowworm grant `allow = ["ffi"]`, so it belongs in a separate, optional `glowworm_blas` package, built only when a use needs the speed.
 
 ## Open questions
 
-Each has a recommended answer and the realistic alternative. The research behind them is in the survey of NumPy, Rust ndarray, Julia, xtensor, gonum and Nx done for this design.
-
-### 1. Should the fields be private?
-
-`shape` and `data` have no visibility marked, which in Lugha means every module in glowworm can read them and build an `NdArray` without `from`'s checks. Other packages can't.
-
-- **Recommended:** mark both `private`, with package-visible accessors and one package-visible constructor that trusts its caller, so rule 1 is kept in one file. NumPy deprecated direct access to its struct's fields for the same reason.
-- **Alternative:** leave them package-visible and rely on review.
-
-### 2. Should errors be a string or an enum?
-
-`from` returns `Result<NdArray<T>, string>`.
-
-- **Recommended:** an `ArrayError` enum carrying the shapes or index involved, with `Display` giving today's messages, before more functions depend on `string`. Callers can then tell errors apart without matching text.
-- **Alternative:** keep `string`.
-
-### 3. Does integer overflow inside the values crash?
-
-Lugha panics on `i64` overflow and on integer division by zero, so a `sum` of large `i64` values, or a `divide` with a zero, would crash on values the caller passed, breaking rule 2.
-
-- **Recommended:** element arithmetic goes through checked operations on integers (`checked_add`, `checked_mul`, `checked_div`) and returns an error naming the element. Floats need no check: they give `inf` or `NaN`.
-- **Alternative:** follow Lugha and panic, and say so in rule 2.
-
-### 4. Should a shape too large to allocate be refused?
-
-A shape such as `[2^31, 2^31]` can be counted in an `i64` but can't be allocated, and making one would crash.
-
-- **Recommended:** no cap for now, stated as a known limit.
-- **Alternative:** refuse any shape above a fixed number of values.
-
-### 5. How should an array print?
-
-- **Recommended:** NumPy's form: values nested by axis (`array([[1, 2, 3], [4, 5, 6]])`), aligned to a common width, a 0-D array as `array(7)`, and long arrays shortened with `...` and the shape shown, past about 1000 values ([numpy.set_printoptions](https://numpy.org/doc/stable/reference/generated/numpy.set_printoptions.html)).
-- **Alternative:** keep the flat values and print the shape beside them.
-
-### 6. Which element types, and through which interface?
-
-Lugha's `Num` bound covers only its built-in number types, and generic code can't produce a zero or a one from it.
-
-- **Recommended:** glowworm's own `Scalar` interface (`zero()`, `one()`, the checked operations of question 3), with `Float` beside it for `sqrt`, `exp` and `mean`; `i64` and `f64` first, others when asked for. Converting between element types is an explicit `map`.
-- **Alternative:** use `Num` only and pass a zero in as a parameter.
-
-### 7. How do views work, when they come?
-
-Transpose, slicing and broadcasting copy values until arrays can share a buffer.
-
-- **Recommended:** add `strides: i64[]` and `offset: i64`, counted in elements and signed, over the same shared buffer, with Rust ndarray's rule that the lowest and highest reachable positions lie inside it. A view shares the buffer until it is written to, then gets its own copy: a write never reaches the array it was taken from. That rules out NumPy's surprise writes through views. Logical order stays row-major whatever the strides.
-- **Alternative:** separate view types, as Rust ndarray has.
-
-### 8. How are values read and sliced?
-
-Lugha can't overload `a[i]` on a struct.
-
-- **Recommended:** `get` and `set` methods taking an index per axis, a negative index counting from the end, and an error for an index out of range. Slicing takes one small value per axis (`at(i)`, `range(start, stop, step)`, `all()`, a new axis, an ellipsis) and follows Python's rules: stops are exclusive, out-of-range bounds clip, and a negative step walks backwards from the end. A step of 0 is an error.
-- **Alternative:** Rust ndarray's rules, which apply the step after the range, so `1..3` with step `-1` gives `[2, 1]` where Python gives nothing.
-
-### 9. Whose names?
-
-- **Recommended:** the Python array API standard's, revision 2025.12 (`permute_dims`, `concat`, `matmul`, `vecdot`, `sum`, `argmax`), as free functions like `from`, with cheap accessors as methods. The standard leaves error handling out of scope, so returning `Result` doesn't conflict with it ([array API](https://data-apis.org/array-api/latest/)).
-- **Alternative:** NumPy's older names (`transpose`, `dot`) or glowworm's own.
-
-### 10. What do reductions of an empty array give?
-
-- **Recommended:** `sum` gives 0 and `prod` gives 1; `min`, `max`, `argmin`, `argmax` and `mean` return an error.
-- **Alternative:** `mean` of an empty float array gives `NaN`, as NumPy does with a warning.
-
-### 11. Where does fast matrix multiply live?
-
-Any Lugha package that calls C makes every package using it grant `allow = ["ffi"]`.
-
-- **Recommended:** a plain loop in glowworm, and an optional `glowworm_blas` package that calls BLAS for `f64`, so glowworm itself calls no C.
-- **Alternative:** link BLAS in glowworm.
-
-### 12. Is a 2-D matrix type ever wanted?
-
-- **Recommended:** no, until a use asks for one; the rank stays dynamic.
-- **Alternative:** a `Matrix<T>` built on `NdArray<T>`, with checked 2-D shape.
-
-### 13. Should arithmetic between an array and a single value be an operator?
-
-`a * 2.0`, `a + 1.0` and `-a` keep the array's shape, so they can't fail on shape, and Lugha allows them as operators.
-
-- **Recommended:** yes, alongside the named functions, once question 3 is settled for integers.
-- **Alternative:** named functions only, the same as between two arrays.
+None.

@@ -1,5 +1,9 @@
 # TODO
 
-What's next, most pressing first.
+What's next, most pressing first. Each item is one PRP.
 
-- **Settle the design's open questions,** one at a time, before the work that depends on each: field visibility and the error type first, since every later function builds on them, then printing.
+- **Private fields and accessors:** `shape()`, `ndim()`, `size()`, and a package-only constructor that trusts its caller.
+- **`ArrayError`:** an error enum in place of `from`'s strings, with the same messages.
+- **Printing as NumPy does:** nested by axis, aligned, `array(7)` for 0-D, shortened past 1000 values.
+- **Reading and writing values:** `get` and `set`, with negative indexes.
+- **`Scalar` and the fill creators:** `Scalar` for `i64` and `f64`; `full`, `zeros`, `ones` and the `_like` forms.
