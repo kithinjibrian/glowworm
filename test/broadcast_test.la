@@ -1,0 +1,105 @@
+/** Tests for broadcasting shapes and arrays. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// The shape `[]` of a 0-D array.
+fun no_axes(): i64[] {
+    let none: i64[] = [];
+    none
+}
+
+@test
+fun broadcast_shapes_lines_shapes_up_from_the_last_axis() {
+    assert_eq(made(gw.broadcast_shapes([[8, 1, 6, 1], [7, 1, 5]])), [8, 7, 6, 5]);
+    assert_eq(made(gw.broadcast_shapes([[2, 3], [3]])), [2, 3]);
+    assert_eq(made(gw.broadcast_shapes([[2, 1], [1, 3]])), [2, 3]);
+    assert_eq(made(gw.broadcast_shapes([no_axes(), [2, 3]])), [2, 3]);
+}
+
+@test
+fun broadcast_shapes_of_three_one_or_no_shapes() {
+    assert_eq(made(gw.broadcast_shapes([[2, 1], [1, 3], [4, 1, 1]])), [4, 2, 3]);
+    assert_eq(made(gw.broadcast_shapes([[2, 3]])), [2, 3]);
+    let none: i64[][] = [];
+    assert_eq(made(gw.broadcast_shapes(none)), no_axes());
+}
+
+@test
+fun broadcast_shapes_with_a_length_of_0() {
+    assert_eq(made(gw.broadcast_shapes([[0], [1]])), [0]);
+    assert_eq(
+        error_of(gw.broadcast_shapes([[0], [3]])),
+        Some(gw.ArrayError.ShapeMismatch([0], [3])),
+    );
+}
+
+@test
+fun broadcast_shapes_refuses_shapes_that_dont_line_up() {
+    assert_eq(
+        error_of(gw.broadcast_shapes([[2, 1], [8, 4, 3]])),
+        Some(gw.ArrayError.ShapeMismatch([2, 1], [8, 4, 3])),
+    );
+    assert_eq(
+        error_of(gw.broadcast_shapes([[2, 3], [3, 2]])),
+        Some(gw.ArrayError.ShapeMismatch([2, 3], [3, 2])),
+    );
+}
+
+@test
+fun broadcast_shapes_refuses_a_result_too_large_to_count() {
+    assert_eq(
+        error_of(gw.broadcast_shapes([[4294967296, 1], [1, 4294967296]])),
+        Some(gw.ArrayError.ShapeTooLarge([4294967296, 4294967296])),
+    );
+}
+
+@test
+fun broadcast_shapes_refuses_a_negative_length() {
+    assert_eq(
+        error_of(gw.broadcast_shapes([[2, 3], [-1, 3]])),
+        Some(gw.ArrayError.NegativeDimension([-1, 3])),
+    );
+}
+
+@test
+fun broadcast_to_repeats_values_to_fill_the_shape() {
+    let row = made(gw.arange(0, 3, 1));
+    assert_eq("{made(gw.broadcast_to(row, [2, 3]))}", "array([[0, 1, 2],\n       [0, 1, 2]])");
+    assert_eq(made(gw.broadcast_to(row, [0, 3])).shape(), [0, 3]);
+    let z = made(gw.from(no_axes(), [5]));
+    assert_eq("{made(gw.broadcast_to(z, [2, 2]))}", "array([[5, 5],\n       [5, 5]])");
+    let col = made(gw.from([2, 1], [1, 2]));
+    assert_eq("{made(gw.broadcast_to(col, [2, 3]))}", "array([[1, 1, 1],\n       [2, 2, 2]])");
+}
+
+@test
+fun broadcast_to_refuses_a_shape_it_cant_reach() {
+    let row = made(gw.arange(0, 3, 1));
+    assert_eq(
+        error_of(gw.broadcast_to(row, [3, 1])),
+        Some(gw.ArrayError.CantBroadcastTo([3], [3, 1])),
+    );
+    assert_eq(error_of(gw.broadcast_to(row, [1])), Some(gw.ArrayError.CantBroadcastTo([3], [1])));
+    let m = made(gw.zeros<i64>([2, 3]));
+    assert_eq(error_of(gw.broadcast_to(m, [3])), Some(gw.ArrayError.CantBroadcastTo([2, 3], [3])));
+    let one = made(gw.from([1], [7]));
+    assert_eq(error_of(gw.broadcast_to(one, [-1])), Some(gw.ArrayError.NegativeDimension([-1])));
+}
+
+@test
+fun broadcast_to_leaves_the_original_alone() {
+    let row = made(gw.arange(0, 3, 1));
+    let _ = made(gw.broadcast_to(row, [2, 3]));
+    assert_eq("{row}", "array([0, 1, 2])");
+}

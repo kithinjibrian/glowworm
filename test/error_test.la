@@ -42,8 +42,12 @@ fun each_error_names_what_was_wrong() {
         "axes [1, -3] name one axis of shape [2, 1, 3, 1] twice",
     );
     assert_eq(
-        "{gw.ArrayError.ShapeMismatch([2, 3], [3, 2])}",
-        "shapes [2, 3] and [3, 2] don't match",
+        "{gw.ArrayError.ShapeMismatch([3], [2])}",
+        "shapes [3] and [2] can't be broadcast together",
+    );
+    assert_eq(
+        "{gw.ArrayError.CantBroadcastTo([3], [3, 1])}",
+        "shape [3] can't be broadcast to [3, 1]",
     );
 }
 

@@ -4,6 +4,7 @@
  * Re-exports what callers may use; the work lives in the modules beside it.
  */
 public import array { NdArray, from };
+public import broadcast { broadcast_shapes, broadcast_to };
 public import create { arange, eye, full, full_like, linspace, ones, ones_like, zeros, zeros_like };
 public import elementwise { map, zip_with };
 public import error { ArrayError };

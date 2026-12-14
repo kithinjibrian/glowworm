@@ -1,0 +1,127 @@
+/**
+ * Broadcasting, as the array API standard defines it: shapes lined up from
+ * their last axis, where each pair of lengths must be equal or one of them 1,
+ * and a length of 1 is repeated to match the other.
+ *
+ * Doesn't make views: broadcasting an array copies its values.
+ */
+
+import array { NdArray, check_shape, trusted };
+import error { ArrayError };
+
+/**
+ * Returns the shape all of `shapes` broadcast to. Shorter shapes count as
+ * padded with 1s on the left. On each axis the lengths must be equal or 1,
+ * and the result takes the one that isn't 1, so 0 with 1 gives 0. No shapes
+ * give `[]`.
+ *
+ * Errors: `NegativeDimension` or `ShapeTooLarge` for a shape given, as
+ * `from` refuses it; `ShapeMismatch` holding the shape broadcast so far and
+ * the next shape, when the two don't line up; `ShapeTooLarge` when the
+ * result is too large to count, which shapes that are each fine can be.
+ */
+public fun broadcast_shapes(shapes: i64[][]): Result<i64[], ArrayError> {
+    let mut result: i64[] = [];
+    for shape of shapes {
+        let _ = check_shape(shape)?;
+        result = match together(result, shape) {
+            .Some(both) => both,
+            .None => {
+                return Err(ArrayError.ShapeMismatch(result, shape));
+            }
+        };
+    }
+    let _ = check_shape(result)?;
+    Ok(result)
+}
+
+// The shape `a` and `b` broadcast to, or `None` when an axis doesn't line up.
+fun together(a: i64[], b: i64[]): Option<i64[]> {
+    let ndim = if a.len > b.len { a.len } else { b.len };
+    let mut shape = [1; ndim];
+    for axis in 0..ndim {
+        let from_a = length_at(a, axis, ndim);
+        let from_b = length_at(b, axis, ndim);
+        if from_a == from_b || from_b == 1 {
+            shape[axis] = from_a;
+        } else if from_a == 1 {
+            shape[axis] = from_b;
+        } else {
+            return None;
+        }
+    }
+    Some(shape)
+}
+
+// The length of `shape` at `axis` of a shape with `ndim` axes it is lined up
+// against from the right: 1 for an axis it doesn't reach.
+fun length_at(shape: i64[], axis: i64, ndim: i64): i64 {
+    let own = axis - (ndim - shape.len);
+    if own < 0 { 1 } else { shape[own] }
+}
+
+/**
+ * Makes an array of `shape` by repeating `a`'s values. `a`'s shape must
+ * broadcast to `shape` itself: `a` may only gain axes and stretch axes of
+ * length 1. `a` is unchanged.
+ *
+ * Errors: `NegativeDimension` or `ShapeTooLarge` for `shape`, as `from`
+ * refuses it; `CantBroadcastTo` when `a`'s shape can't reach `shape`.
+ */
+public fun broadcast_to<T>(a: NdArray<T>, shape: i64[]): Result<NdArray<T>, ArrayError> {
+    let _ = check_shape(shape)?;
+    let from = a.shape();
+    if from.len > shape.len {
+        return Err(ArrayError.CantBroadcastTo(from, shape));
+    }
+    for axis in 0..shape.len {
+        let length = length_at(from, axis, shape.len);
+        if length != shape[axis] && length != 1 {
+            return Err(ArrayError.CantBroadcastTo(from, shape));
+        }
+    }
+    let values = a.values();
+    Ok(trusted(shape, broadcast_positions(from, shape).map(fun(p) = values[p])))
+}
+
+// For each index of an array of shape `to`, in row-major order, the flat
+// position in an array of shape `from` it lands on when `from` is broadcast
+// to `to`. `from` must broadcast to `to`, and `to` must be countable.
+fun broadcast_positions(from: i64[], to: i64[]): i64[] {
+    let ndim = to.len;
+    // How far a step along each axis of `to` moves in `from`: nothing on an
+    // axis `from` lacks or has length 1 on, else `from`'s row-major stride.
+    let mut step = [0; ndim];
+    let mut stride = 1;
+    let mut axis = ndim - 1;
+    while axis >= 0 {
+        let length = length_at(from, axis, ndim);
+        if length != 1 {
+            step[axis] = stride;
+        }
+        stride *= length;
+        axis -= 1;
+    }
+
+    let total = to.fold(1, fun(product, length) = product * length);
+    let mut positions = [0; total];
+    let mut index = [0; ndim];
+    let mut position = 0;
+    for k in 0..total {
+        positions[k] = position;
+        // Step to the next index, last axis first, carrying into earlier
+        // axes as each wraps around.
+        let mut carry = ndim - 1;
+        while carry >= 0 {
+            index[carry] += 1;
+            position += step[carry];
+            if index[carry] < to[carry] {
+                break;
+            }
+            position -= step[carry] * to[carry];
+            index[carry] = 0;
+            carry -= 1;
+        }
+    }
+    positions
+}

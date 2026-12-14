@@ -2,10 +2,11 @@
  * Computing a new array value by value: one function applied to every value
  * of an array, or to the matching values of two.
  *
- * Doesn't broadcast: two arrays must have the same shape.
+ * Two arrays of different shapes are broadcast together.
  */
 
 import array { NdArray, trusted };
+import broadcast { broadcast_positions, broadcast_shapes };
 import error { ArrayError };
 
 /**
@@ -19,24 +20,30 @@ public fun map<T, U>(a: NdArray<T>, f: fun(T): U): NdArray<U> = trusted(
 );
 
 /**
- * Makes an array holding `f` of `a`'s and `b`'s values at each index, which
- * must have the same shape. The result's element type is whatever `f`
- * returns. The order `f` is called in isn't promised.
+ * Makes an array holding `f` of `a`'s and `b`'s values at each index. Arrays
+ * of different shapes are broadcast together, and the result has the
+ * broadcast shape. The result's element type is whatever `f` returns. The
+ * order `f` is called in isn't promised.
  *
- * Errors: `ShapeMismatch` when `a` and `b` have different shapes, even of the
- * same size.
+ * Errors: `ShapeMismatch` when `a`'s and `b`'s shapes can't be broadcast
+ * together; `ShapeTooLarge` when the shape they broadcast to is too large to
+ * count.
  */
 public fun zip_with<T, U, V>(
     a: NdArray<T>,
     b: NdArray<U>,
     f: fun(T, U): V,
 ): Result<NdArray<V>, ArrayError> {
-    if a.shape() != b.shape() {
-        return Err(ArrayError.ShapeMismatch(a.shape(), b.shape()));
+    let (av, bv) = (a.values(), b.values());
+    if a.shape() == b.shape() {
+        // The same flat position is the same index in both: no positions
+        // to work out.
+        let values = av.iter().zip(bv.iter()).map(fun(pair) = f(pair.0, pair.1)).collect();
+        return Ok(trusted(a.shape(), values));
     }
-    // With equal shapes, the same flat position is the same index in both.
-    let values = a.values().iter().zip(b.values().iter()).map(
-        fun(pair) = f(pair.0, pair.1),
-    ).collect();
-    Ok(trusted(a.shape(), values))
+    let shape = broadcast_shapes([a.shape(), b.shape()])?;
+    let from_a = broadcast_positions(a.shape(), shape);
+    let from_b = broadcast_positions(b.shape(), shape);
+    let values = range(0, from_a.len).map(fun(i) = f(av[from_a[i]], bv[from_b[i]])).collect();
+    Ok(trusted(shape, values))
 }

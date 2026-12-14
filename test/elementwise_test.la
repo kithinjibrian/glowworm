@@ -98,3 +98,30 @@ fun zip_with_refuses_different_shapes() {
         Some(gw.ArrayError.ShapeMismatch([2, 3], [6])),
     );
 }
+
+@test
+fun zip_with_broadcasts_a_column_against_a_row() {
+    let col = made(gw.from([2, 1], [0, 10]));
+    let row = made(gw.arange(0, 3, 1));
+    let table = made(gw.zip_with(col, row, fun(x, y) = x + y));
+    assert_eq("{table}", "array([[ 0,  1,  2],\n       [10, 11, 12]])");
+}
+
+@test
+fun zip_with_broadcasts_a_0d_array_either_side() {
+    let z = made(gw.from(no_axes(), [100]));
+    let left = made(gw.zip_with(z, two_by_three(), fun(x, y) = x - y));
+    assert_eq("{left}", "array([[99, 98, 97],\n       [96, 95, 94]])");
+    let right = made(gw.zip_with(two_by_three(), z, fun(x, y) = x - y));
+    assert_eq("{right}", "array([[-99, -98, -97],\n       [-96, -95, -94]])");
+}
+
+@test
+fun zip_with_refuses_shapes_that_dont_broadcast() {
+    let row = made(gw.arange(0, 3, 1));
+    let pair = made(gw.zeros<i64>([2]));
+    assert_eq(
+        error_of(gw.zip_with(row, pair, fun(x, y) = x + y)),
+        Some(gw.ArrayError.ShapeMismatch([3], [2])),
+    );
+}
