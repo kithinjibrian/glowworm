@@ -1,12 +1,15 @@
 /**
  * The array type, the ways to make one, each checking that the shape fits its
- * values, and reading and writing one value by its index.
+ * values, reading and writing one value by its index, and the operators
+ * between a float array and a single float, which Lugha requires to live
+ * beside the type.
  *
  * Doesn't do arithmetic on arrays.
  */
 
 import error { ArrayError };
 import format { show_array };
+import scalar { Float };
 
 /**
  * An n-dimensional array: a shape and its values stored flat, in row-major order.
@@ -155,4 +158,44 @@ fun trusted<T>(shape: i64[], values: T[]): NdArray<T> = NdArray { shape, data: v
  */
 impl<T: Display> Display for NdArray<T> {
     fun show(self): string = show_array(self.shape, self.data);
+}
+
+/** `a + k`: `a`'s shape, with `k` added to each value, as IEEE 754 adds. */
+impl<T: Float + Num> Add<T> for NdArray<T> {
+    fun add(self, k: T): NdArray<T> = NdArray {
+        shape: self.shape,
+        data: self.data.map(fun(x) = x + k),
+    };
+}
+
+/** `a - k`: `a`'s shape, with `k` taken from each value. */
+impl<T: Float + Num> Sub<T> for NdArray<T> {
+    fun sub(self, k: T): NdArray<T> = NdArray {
+        shape: self.shape,
+        data: self.data.map(fun(x) = x - k),
+    };
+}
+
+/** `a * k`: `a`'s shape, with each value multiplied by `k`. */
+impl<T: Float + Num> Mul<T> for NdArray<T> {
+    fun mul(self, k: T): NdArray<T> = NdArray {
+        shape: self.shape,
+        data: self.data.map(fun(x) = x * k),
+    };
+}
+
+/**
+ * `a / k`: `a`'s shape, with each value divided by `k`; dividing by zero
+ * gives infinity or NaN, as IEEE 754 says.
+ */
+impl<T: Float + Num> Div<T> for NdArray<T> {
+    fun div(self, k: T): NdArray<T> = NdArray {
+        shape: self.shape,
+        data: self.data.map(fun(x) = x / k),
+    };
+}
+
+/** `-a`: `a`'s shape, with each value's sign turned, so `0.0` gives `-0.0`. */
+impl<T: Float + Num> Neg for NdArray<T> {
+    fun neg(self): NdArray<T> = NdArray { shape: self.shape, data: self.data.map(fun(x) = -x) };
 }
