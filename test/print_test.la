@@ -1,0 +1,24 @@
+/** Tests for printing arrays. */
+import glowworm as gw;
+
+// The array printed, or the error from making it.
+fun printed<T: Display>(r: Result<T, string>): string = match r {
+    .Ok(a) => "{a}",
+    .Err(message) => message,
+};
+
+@test
+fun prints_values_in_row_major_order() {
+    assert_eq(printed(gw.from([2, 3], [1, 2, 3, 4, 5, 6])), "array([1, 2, 3, 4, 5, 6])");
+}
+
+@test
+fun prints_a_0d_array_as_its_one_value() {
+    assert_eq(printed(gw.from([], [7])), "array([7])");
+}
+
+@test
+fun prints_an_empty_array() {
+    let empty: i64[] = [];
+    assert_eq(printed(gw.from([0], empty)), "array([])");
+}

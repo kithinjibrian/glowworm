@@ -3,7 +3,7 @@ import glowworm as gw;
 
 fun main(console: Console) {
     match gw.from([2, 3], [1, 2, 3, 4, 5, 6]) {
-        .Ok(a) => console.println(a.debug()),
+        .Ok(a) => console.println(a),
         .Err(e) => console.println(e),
     };
 }

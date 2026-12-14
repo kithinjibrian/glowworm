@@ -31,3 +31,11 @@ public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, string> {
 
     Ok(NdArray { shape, data })
 }
+
+/** Prints an array as `array([…])`, its values in row-major order, without its shape. */
+impl<T: Display> Display for NdArray<T> {
+    fun show(self): string {
+        let str = self.data.map(fun(x) = "{x}").join(", ");
+        "array([{str}])"
+    }
+}
