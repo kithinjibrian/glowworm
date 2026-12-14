@@ -1,7 +1,35 @@
 // Tests for glowworm. Run them with `lughac test`.
-import glowworm;
+import glowworm as gw;
+
+// The error message in `r`, or "" when it's `Ok`.
+fun error_of<T>(r: Result<T, string>): string = match r {
+    .Ok(_) => "",
+    .Err(message) => message,
+};
 
 @test
-fun greets() {
-    assert_eq(glowworm.greet("world"), "Hello, world, from glowworm!");
+fun from_accepts_a_matching_shape() {
+    assert(gw.from([2, 3], [1, 2, 3, 4, 5, 6]).is_ok());
+    assert(gw.from([], [7]).is_ok());       // 0-D: one number
+    let empty: i64[] = [];
+    assert(gw.from([0], empty).is_ok());    // no numbers at all
+}
+
+@test
+fun from_rejects_the_wrong_count() {
+    assert_eq(error_of(gw.from([2, 3], [1, 2, 3])), "3 values don't fill shape [2, 3]");
+}
+
+@test
+fun from_rejects_a_negative_dimension() {
+    // 6 values fit -2 × -3, so only the negative check can catch this.
+    assert_eq(
+        error_of(gw.from([-2, -3], [1, 2, 3, 4, 5, 6])),
+        "shape [-2, -3] has a negative dimension",
+    );
+    // -2 × 3 is -6: the negative check must run before the size check.
+    assert_eq(
+        error_of(gw.from([-2, 3], [1, 2, 3, 4, 5, 6])),
+        "shape [-2, 3] has a negative dimension",
+    );
 }

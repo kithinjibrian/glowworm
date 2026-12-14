@@ -1,0 +1,17 @@
+public struct NdArray<T> {
+    shape: i64[],
+    data: T[],
+}
+
+fun size(shape: i64[]): i64 = shape.fold(1, fun(acc, current) = acc * current);
+
+public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, string> {
+    if shape.any(fun(x) = x < 0) {
+        return Err("shape {shape.debug()} has a negative dimension");
+    }
+    if size(shape) != data.len {
+        return Err("{data.len} values don't fill shape {shape.debug()}");
+    }
+
+    Ok(NdArray { shape, data })
+}

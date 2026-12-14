@@ -1,6 +1,9 @@
 // An example using glowworm. Run it with `lughac run examples/hello.la`.
-import glowworm;
+import glowworm as gw;
 
 fun main(console: Console) {
-    console.println(glowworm.greet("world"));
+    match gw.from([2, 3], [1, 2, 3, 4, 5, 6]) {
+			.Ok(a) => console.println(a.debug()),
+			.Err(e) => console.println(e)
+		};
 }
