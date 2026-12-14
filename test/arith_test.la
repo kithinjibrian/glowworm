@@ -94,6 +94,12 @@ fun floats_reach_infinity_instead_of_overflowing() {
 }
 
 @test
+fun negative_of_a_float_zero_is_negative_zero() {
+    let zeros = made(gw.zeros<f64>([2]));
+    assert_eq("{made(gw.negative(zeros))}", "array([-0.0, -0.0])");
+}
+
+@test
 fun negative_turns_every_sign() {
     assert_eq("{made(gw.negative(ints()))}", "array([[-1, -2, -3],\n       [-4, -5, -6]])");
     assert_eq(made(made(gw.negative(floats())).get([0, 0])), -0.5);

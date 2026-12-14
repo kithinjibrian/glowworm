@@ -77,7 +77,5 @@ fun operators_agree_with_the_named_functions() {
     assert_eq("{x + 2.0}", "{made(gw.add(x, gw.full_like(x, 2.0)))}");
     assert_eq("{x - 2.0}", "{made(gw.subtract(x, gw.full_like(x, 2.0)))}");
     assert_eq("{x / 2.0}", "{made(gw.divide(x, gw.full_like(x, 2.0)))}");
-    // negative gives 0.0 for 0.0 where -x gives -0.0, a known bug in
-    // negative, so this compares them away from zero.
-    assert_eq("{-square()}", "{made(gw.negative(square()))}");
+    assert_eq("{-x}", "{made(gw.negative(x))}");
 }

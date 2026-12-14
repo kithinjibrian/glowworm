@@ -35,13 +35,13 @@ public fun multiply<T: Scalar>(
 ): Result<NdArray<T>, ArrayError> = all_fit(zip_with(a, b, fun(x, y) = x.checked_mul(y))?);
 
 /**
- * Turns the sign of every value of `a`, as zero minus it.
+ * Turns the sign of every value of `a`; for floats, `0.0` gives `-0.0`.
  *
  * Errors: `Overflow` holding the first index whose negation doesn't fit, such
  * as `i64.MIN`'s.
  */
 public fun negative<T: Scalar>(a: NdArray<T>): Result<NdArray<T>, ArrayError> = all_fit(
-    map(a, fun(x) = T.zero().checked_sub(x)),
+    map(a, fun(x) = x.checked_neg()),
 );
 
 /**

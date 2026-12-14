@@ -99,6 +99,9 @@ impl gw.Scalar for Cents {
     fun checked_mul(self, other: Cents): Option<Cents> = self.amount.checked_mul(other.amount).map(
         fun(amount) = Cents { amount },
     );
+    fun checked_neg(self): Option<Cents> = 0.checked_sub(self.amount).map(
+        fun(amount) = Cents { amount },
+    );
 }
 
 impl Display for Cents {

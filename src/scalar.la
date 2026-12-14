@@ -23,6 +23,8 @@ public interface Scalar {
     fun checked_sub(self, other: Self): Option<Self>;
     /** Returns `self · other`, or `None` when it doesn't fit the type. */
     fun checked_mul(self, other: Self): Option<Self>;
+    /** Returns `-self`, or `None` when it doesn't fit the type. */
+    fun checked_neg(self): Option<Self>;
 }
 
 /** `0` and `1`, with Lugha's own checked arithmetic. */
@@ -32,6 +34,8 @@ impl Scalar for i64 {
     fun checked_add(self, other: i64): Option<i64> = self.checked_add(other);
     fun checked_sub(self, other: i64): Option<i64> = self.checked_sub(other);
     fun checked_mul(self, other: i64): Option<i64> = self.checked_mul(other);
+    // `i64.MIN` has no positive counterpart, so its negation doesn't fit.
+    fun checked_neg(self): Option<i64> = 0.checked_sub(self);
 }
 
 /**
@@ -44,6 +48,9 @@ impl Scalar for f64 {
     fun checked_add(self, other: f64): Option<f64> = Some(self + other);
     fun checked_sub(self, other: f64): Option<f64> = Some(self - other);
     fun checked_mul(self, other: f64): Option<f64> = Some(self * other);
+    // Negation turns the sign bit, so `0.0` gives `-0.0`, as `0.0 - x`
+    // wouldn't.
+    fun checked_neg(self): Option<f64> = Some(-self);
 }
 
 /**
