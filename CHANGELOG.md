@@ -1,0 +1,8 @@
+# Changelog
+
+What has shipped, newest first.
+
+## Unreleased
+
+- **Printing:** an array prints as `array([…])`, its values in row-major order. The shape isn't shown, so a 2 × 3 array and a 6-long one print the same.
+- **Making an array:** `from(shape, values)` makes an `NdArray` from a shape and its values in row-major order. It refuses a shape with a negative dimension, and a number of values that isn't the product of the dimensions, with an error naming them. A 0-D array (shape `[]`) holds one value; a dimension of 0 holds none.
