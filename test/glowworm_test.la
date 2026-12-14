@@ -35,3 +35,9 @@ fun from_rejects_a_negative_dimension() {
         "shape [-2, 3] has a negative dimension",
     );
 }
+
+@test
+fun callers_can_name_the_array_type() {
+    let made: Result<gw.NdArray<i64>, string> = gw.from([2], [1, 2]);
+    assert(made.is_ok());
+}

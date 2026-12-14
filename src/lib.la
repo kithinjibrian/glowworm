@@ -3,4 +3,4 @@
  *
  * Re-exports what callers may use; the work lives in the modules beside it.
  */
-public import array { from };
+public import array { NdArray, from };
