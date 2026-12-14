@@ -1,11 +1,27 @@
+/**
+ * The array type and the ways to make one, each checking that the shape fits its values.
+ *
+ * Doesn't do arithmetic on arrays.
+ */
+
+/** An n-dimensional array: a shape and its values stored flat, in row-major order. */
 public struct NdArray<T> {
     shape: i64[],
     data: T[],
 }
 
+// The number of values a shape holds. An empty shape is 0-D and holds one.
 fun size(shape: i64[]): i64 = shape.fold(1, fun(acc, current) = acc * current);
 
+/**
+ * Makes an array of the given shape from values in row-major order.
+ *
+ * Errors: when a dimension is negative, naming the shape; when the number
+ * of values isn't the product of the dimensions, naming both.
+ */
 public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, string> {
+    // Two negative dimensions multiply to a positive size, so the size check
+    // alone would let them through: refuse a negative dimension first.
     if shape.any(fun(x) = x < 0) {
         return Err("shape {shape.debug()} has a negative dimension");
     }

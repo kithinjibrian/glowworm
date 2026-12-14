@@ -1,1 +1,6 @@
+/**
+ * glowworm: n-dimensional arrays, each a shape and the values that fill it.
+ *
+ * Re-exports what callers may use; the work lives in the modules beside it.
+ */
 public import array { from };

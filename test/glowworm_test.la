@@ -1,4 +1,4 @@
-// Tests for glowworm. Run them with `lughac test`.
+/** Tests for glowworm. Run them with `lughac test`. */
 import glowworm as gw;
 
 // The error message in `r`, or "" when it's `Ok`.
@@ -10,9 +10,11 @@ fun error_of<T>(r: Result<T, string>): string = match r {
 @test
 fun from_accepts_a_matching_shape() {
     assert(gw.from([2, 3], [1, 2, 3, 4, 5, 6]).is_ok());
-    assert(gw.from([], [7]).is_ok());       // 0-D: one number
+    // 0-D: one number.
+    assert(gw.from([], [7]).is_ok());
     let empty: i64[] = [];
-    assert(gw.from([0], empty).is_ok());    // no numbers at all
+    // A dimension of 0: no numbers at all.
+    assert(gw.from([0], empty).is_ok());
 }
 
 @test
