@@ -4,6 +4,8 @@
  * Doesn't do arithmetic on arrays.
  */
 
+import error { ArrayError };
+
 /**
  * An n-dimensional array: a shape and its values stored flat, in row-major order.
  *
@@ -60,23 +62,23 @@ fun count(shape: i64[]): Option<i64> {
 /**
  * Makes an array of the given shape from values in row-major order.
  *
- * Errors: when a dimension is negative, naming the shape; when the
- * product of the non-zero dimensions doesn't fit in an `i64`, naming the
- * shape; when the number of values isn't the product of the dimensions,
- * naming both.
+ * Errors: `NegativeDimension` when a dimension is below 0; `ShapeTooLarge`
+ * when the product of the non-zero dimensions doesn't fit in an `i64`;
+ * `WrongValueCount` when the number of values isn't the product of the
+ * dimensions. They are checked in that order.
  */
-public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, string> {
+public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, ArrayError> {
     // Two negative dimensions multiply to a positive size, so the size check
     // alone would let them through: refuse a negative dimension first.
     if shape.any(fun(x) = x < 0) {
-        return Err("shape {shape.debug()} has a negative dimension");
+        return Err(ArrayError.NegativeDimension(shape));
     }
     match count(shape) {
         .None => {
-            return Err("shape {shape.debug()} is too large");
+            return Err(ArrayError.ShapeTooLarge(shape));
         }
         .Some(expected) => if expected != data.len {
-            return Err("{data.len} values don't fill shape {shape.debug()}");
+            return Err(ArrayError.WrongValueCount(shape, data.len));
         },
     }
 

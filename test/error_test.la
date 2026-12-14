@@ -1,0 +1,33 @@
+/** Tests for the errors glowworm returns and how they print. */
+import glowworm as gw;
+
+@test
+fun each_error_names_what_was_wrong() {
+    assert_eq(
+        "{gw.ArrayError.NegativeDimension([-2, 3])}",
+        "shape [-2, 3] has a negative dimension",
+    );
+    assert_eq(
+        "{gw.ArrayError.ShapeTooLarge([4294967296, 4294967296])}",
+        "shape [4294967296, 4294967296] is too large",
+    );
+    assert_eq(
+        "{gw.ArrayError.WrongValueCount([2, 3], 3)}",
+        "3 values don't fill shape [2, 3]",
+    );
+}
+
+// Makes an array where any kind of error may come back, as a caller's
+// program would.
+fun make(shape: i64[], values: i64[]): Result<gw.NdArray<i64>, Error> {
+    let made = gw.from(shape, values)?;
+    Ok(made)
+}
+
+@test
+fun an_array_error_passes_up_as_an_error() {
+    match make([2, 3], [1, 2, 3]) {
+        .Ok(_) => panic("[2, 3] with 3 values was accepted"),
+        .Err(error) => assert_eq("{error}", "3 values don't fill shape [2, 3]"),
+    }
+}

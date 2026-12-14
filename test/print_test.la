@@ -2,9 +2,9 @@
 import glowworm as gw;
 
 // The array printed, or the error from making it.
-fun printed<T: Display>(r: Result<T, string>): string = match r {
+fun printed<T: Display>(r: Result<T, gw.ArrayError>): string = match r {
     .Ok(a) => "{a}",
-    .Err(message) => message,
+    .Err(error) => "{error}",
 };
 
 @test

@@ -9,7 +9,7 @@ fun reads_the_shape_rank_and_size() {
             assert_eq(a.ndim(), 2);
             assert_eq(a.size(), 6);
         }
-        .Err(e) => panic(e),
+        .Err(e) => panic("{e}"),
     }
 }
 
@@ -22,7 +22,7 @@ fun a_0d_array_has_no_axes_and_one_value() {
             assert_eq(a.ndim(), 0);
             assert_eq(a.size(), 1);
         }
-        .Err(e) => panic(e),
+        .Err(e) => panic("{e}"),
     }
 }
 
@@ -34,7 +34,7 @@ fun a_dimension_of_0_holds_no_values() {
             assert_eq(a.ndim(), 2);
             assert_eq(a.size(), 0);
         }
-        .Err(e) => panic(e),
+        .Err(e) => panic("{e}"),
     }
 }
 
@@ -46,6 +46,6 @@ fun writing_to_the_returned_shape_leaves_the_array_alone() {
             shape[0] = 99;
             assert_eq(a.shape(), [2, 3]);
         }
-        .Err(e) => panic(e),
+        .Err(e) => panic("{e}"),
     }
 }

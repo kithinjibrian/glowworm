@@ -1,0 +1,33 @@
+/**
+ * The errors glowworm returns, and the messages they print.
+ *
+ * Doesn't decide when an error happens: each function that checks its
+ * inputs does that.
+ */
+
+/**
+ * What was wrong with the input to a glowworm function.
+ *
+ * Variants are added as the library grows, so a `match` on an `ArrayError`
+ * should end with a `_` arm.
+ */
+public enum ArrayError {
+    /** A shape had a dimension below 0. Holds the shape. */
+    NegativeDimension(i64[]),
+    /** A shape's number of values can't be counted in an `i64`. Holds the shape. */
+    ShapeTooLarge(i64[]),
+    /** The number of values given doesn't fill the shape. Holds the shape, then the number given. */
+    WrongValueCount(i64[], i64),
+} with Eq
+
+/** Prints the error as a sentence naming the shape and count involved. */
+impl Display for ArrayError {
+    fun show(self): string = match self {
+        .NegativeDimension(shape) => "shape {shape.debug()} has a negative dimension",
+        .ShapeTooLarge(shape) => "shape {shape.debug()} is too large",
+        .WrongValueCount(shape, given) => "{given} values don't fill shape {shape.debug()}",
+    };
+}
+
+/** Lets `?` pass an `ArrayError` up as Lugha's `Error`. */
+impl Error for ArrayError {}

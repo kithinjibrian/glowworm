@@ -1,10 +1,10 @@
 /** Tests for glowworm. Run them with `lughac test`. */
 import glowworm as gw;
 
-// The error message in `r`, or "" when it's `Ok`.
-fun error_of<T>(r: Result<T, string>): string = match r {
-    .Ok(_) => "",
-    .Err(message) => message,
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
 };
 
 @test
@@ -19,7 +19,7 @@ fun from_accepts_a_matching_shape() {
 
 @test
 fun from_rejects_the_wrong_count() {
-    assert_eq(error_of(gw.from([2, 3], [1, 2, 3])), "3 values don't fill shape [2, 3]");
+    assert_eq(error_of(gw.from([2, 3], [1, 2, 3])), Some(gw.ArrayError.WrongValueCount([2, 3], 3)));
 }
 
 @test
@@ -27,18 +27,18 @@ fun from_rejects_a_negative_dimension() {
     // 6 values fit -2 × -3, so only the negative check can catch this.
     assert_eq(
         error_of(gw.from([-2, -3], [1, 2, 3, 4, 5, 6])),
-        "shape [-2, -3] has a negative dimension",
+        Some(gw.ArrayError.NegativeDimension([-2, -3])),
     );
     // -2 × 3 is -6: the negative check must run before the size check.
     assert_eq(
         error_of(gw.from([-2, 3], [1, 2, 3, 4, 5, 6])),
-        "shape [-2, 3] has a negative dimension",
+        Some(gw.ArrayError.NegativeDimension([-2, 3])),
     );
 }
 
 @test
 fun callers_can_name_the_array_type() {
-    let made: Result<gw.NdArray<i64>, string> = gw.from([2], [1, 2]);
+    let made: Result<gw.NdArray<i64>, gw.ArrayError> = gw.from([2], [1, 2]);
     assert(made.is_ok());
 }
 
@@ -48,13 +48,13 @@ fun from_rejects_a_shape_too_large_to_count() {
     // 2^32 × 2^32 is 2^64, past the largest i64.
     assert_eq(
         error_of(gw.from([4294967296, 4294967296], empty)),
-        "shape [4294967296, 4294967296] is too large",
+        Some(gw.ArrayError.ShapeTooLarge([4294967296, 4294967296])),
     );
     // A dimension of 0 makes the array empty, but the other dimensions
     // still have to be countable, so 0 can't hide an overflow.
     assert_eq(
         error_of(gw.from([0, 4294967296, 4294967296], empty)),
-        "shape [0, 4294967296, 4294967296] is too large",
+        Some(gw.ArrayError.ShapeTooLarge([0, 4294967296, 4294967296])),
     );
 }
 
