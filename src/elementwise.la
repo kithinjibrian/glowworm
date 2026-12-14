@@ -1,0 +1,42 @@
+/**
+ * Computing a new array value by value: one function applied to every value
+ * of an array, or to the matching values of two.
+ *
+ * Doesn't broadcast: two arrays must have the same shape.
+ */
+
+import array { NdArray, trusted };
+import error { ArrayError };
+
+/**
+ * Makes an array of `a`'s shape holding `f` of each of `a`'s values, at the
+ * same index. The result's element type is whatever `f` returns. `a` is
+ * unchanged, and the order `f` is called in isn't promised.
+ */
+public fun map<T, U>(a: NdArray<T>, f: fun(T): U): NdArray<U> = trusted(
+    a.shape(),
+    a.values().map(f),
+);
+
+/**
+ * Makes an array holding `f` of `a`'s and `b`'s values at each index, which
+ * must have the same shape. The result's element type is whatever `f`
+ * returns. The order `f` is called in isn't promised.
+ *
+ * Errors: `ShapeMismatch` when `a` and `b` have different shapes, even of the
+ * same size.
+ */
+public fun zip_with<T, U, V>(
+    a: NdArray<T>,
+    b: NdArray<U>,
+    f: fun(T, U): V,
+): Result<NdArray<V>, ArrayError> {
+    if a.shape() != b.shape() {
+        return Err(ArrayError.ShapeMismatch(a.shape(), b.shape()));
+    }
+    // With equal shapes, the same flat position is the same index in both.
+    let values = a.values().iter().zip(b.values().iter()).map(
+        fun(pair) = f(pair.0, pair.1),
+    ).collect();
+    Ok(trusted(a.shape(), values))
+}

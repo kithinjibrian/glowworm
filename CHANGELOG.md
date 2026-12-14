@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Value-by-value functions:** `map(a, f)` makes an array of `f` of each value, and `zip_with(a, b, f)` of `f` of the values at each index of two same-shape arrays; the result's element type is whatever `f` returns, so `map` also converts between types. Arrays of different shapes are a `ShapeMismatch` error.
 - **Reshaping:** `reshape(a, shape)` gives an array a new shape of the same size, working out one `-1`; `flatten(a)` makes it one axis; `squeeze(a, axes)` takes out length-1 axes; `expand_dims(a, axis)` puts one in. The values and their order never change, and nothing is copied until one side is written to. New errors: `CantReshape`, `AxisOutOfRange`, `AxisNotLengthOne` and `RepeatedAxis`.
 - **Ranges and diagonals:** `arange(start, stop, step)` makes the integers from `start` up to, not including, `stop`; `linspace(start, stop, num)` makes `num` evenly spaced floats with both ends included and the last exactly `stop`; `eye(n_rows, n_cols, k)` makes ones on a diagonal and zeros elsewhere. A step of 0 is a `ZeroStep` error and a range too long to count a `RangeTooLong` one.
 - **Filled arrays:** `full(shape, value)`, `zeros(shape)` and `ones(shape)` make an array with every value the same, refusing the same shapes as `from`; `full_like`, `zeros_like` and `ones_like` take the shape of an array you have. `zeros` and `ones` need the element type to be a `Scalar`, which `i64` and `f64` are and a type of your own can be.

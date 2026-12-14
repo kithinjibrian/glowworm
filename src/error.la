@@ -46,6 +46,8 @@ public enum ArrayError {
     AxisNotLengthOne(i64, i64[]),
     /** Two axes given name the same axis. Holds the axes as given, then the shape. */
     RepeatedAxis(i64[], i64[]),
+    /** Two arrays that must have the same shape don't. Holds both shapes. */
+    ShapeMismatch(i64[], i64[]),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -62,6 +64,7 @@ impl Display for ArrayError {
         .AxisOutOfRange(axis, shape) => "axis {axis} is out of range for shape {shape.debug()}",
         .AxisNotLengthOne(axis, shape) => "axis {axis} of shape {shape.debug()} can't be squeezed: its length isn't 1",
         .RepeatedAxis(axes, shape) => "axes {axes.debug()} name one axis of shape {shape.debug()} twice",
+        .ShapeMismatch(a, b) => "shapes {a.debug()} and {b.debug()} don't match",
     };
 }
 
