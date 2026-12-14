@@ -41,3 +41,25 @@ fun callers_can_name_the_array_type() {
     let made: Result<gw.NdArray<i64>, string> = gw.from([2], [1, 2]);
     assert(made.is_ok());
 }
+
+@test
+fun from_rejects_a_shape_too_large_to_count() {
+    let empty: i64[] = [];
+    // 2^32 × 2^32 is 2^64, past the largest i64.
+    assert_eq(
+        error_of(gw.from([4294967296, 4294967296], empty)),
+        "shape [4294967296, 4294967296] is too large",
+    );
+    // A dimension of 0 makes the array empty, but the other dimensions
+    // still have to be countable, so 0 can't hide an overflow.
+    assert_eq(
+        error_of(gw.from([0, 4294967296, 4294967296], empty)),
+        "shape [0, 4294967296, 4294967296] is too large",
+    );
+}
+
+@test
+fun from_accepts_a_zero_dimension_beside_large_ones() {
+    let empty: i64[] = [];
+    assert(gw.from([0, 4294967296], empty).is_ok());
+}

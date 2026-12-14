@@ -10,14 +10,37 @@ public struct NdArray<T> {
     data: T[],
 }
 
-// The number of values a shape holds. An empty shape is 0-D and holds one.
-fun size(shape: i64[]): i64 = shape.fold(1, fun(acc, current) = acc * current);
+// The number of values a shape holds, or `None` when it can't be counted in
+// an `i64`. An empty shape is 0-D and holds one. A dimension of 0 empties
+// the array, but it is left out of the product rather than ending it, so it
+// can't hide other dimensions whose product overflows.
+fun size(shape: i64[]): Option<i64> {
+    let mut product: i64 = 1;
+    let mut empty = false;
+    for dimension of shape {
+        if dimension == 0 {
+            empty = true;
+        } else {
+            match product.checked_mul(dimension) {
+                .Some(next) => {
+                    product = next;
+                }
+                .None => {
+                    return None;
+                }
+            }
+        }
+    }
+    if empty { Some(0) } else { Some(product) }
+}
 
 /**
  * Makes an array of the given shape from values in row-major order.
  *
- * Errors: when a dimension is negative, naming the shape; when the number
- * of values isn't the product of the dimensions, naming both.
+ * Errors: when a dimension is negative, naming the shape; when the
+ * product of the non-zero dimensions doesn't fit in an `i64`, naming the
+ * shape; when the number of values isn't the product of the dimensions,
+ * naming both.
  */
 public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, string> {
     // Two negative dimensions multiply to a positive size, so the size check
@@ -25,8 +48,13 @@ public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, string> {
     if shape.any(fun(x) = x < 0) {
         return Err("shape {shape.debug()} has a negative dimension");
     }
-    if size(shape) != data.len {
-        return Err("{data.len} values don't fill shape {shape.debug()}");
+    match size(shape) {
+        .None => {
+            return Err("shape {shape.debug()} is too large");
+        }
+        .Some(count) => if count != data.len {
+            return Err("{data.len} values don't fill shape {shape.debug()}");
+        },
     }
 
     Ok(NdArray { shape, data })
