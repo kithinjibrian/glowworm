@@ -58,6 +58,11 @@ public enum ArrayError {
      * the result: the first in row-major order, when several didn't.
      */
     Overflow(i64[]),
+    /**
+     * An integer division had a divisor of zero. Holds its index in the
+     * result: the first in row-major order, when several failed.
+     */
+    DivisionByZero(i64[]),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -77,6 +82,7 @@ impl Display for ArrayError {
         .ShapeMismatch(a, b) => "shapes {a.debug()} and {b.debug()} can't be broadcast together",
         .CantBroadcastTo(from, to) => "shape {from.debug()} can't be broadcast to {to.debug()}",
         .Overflow(index) => "arithmetic overflowed at index {index.debug()}",
+        .DivisionByZero(index) => "division by zero at index {index.debug()}",
     };
 }
 

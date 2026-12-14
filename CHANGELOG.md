@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Integer division:** `floor_divide(a, b)` divides integer arrays (the new `Integer` interface) value by value, broadcasting, rounding down as Python and NumPy do, so `-7` by `2` is `-4`. A zero divisor is a `DivisionByZero` error and `i64.MIN` by `-1` an `Overflow`, each naming its index.
 - **Fix: `negative` gave `0.0` for `0.0`,** where IEEE 754, NumPy and `-a` give `-0.0`. **`Scalar` gained `checked_neg`: a type of your own that implements it must add it.**
 - **Float operators:** `a + k`, `a - k`, `a * k`, `a / k` and `-a` work between a float array and one float, with the float on the right, as do `+=` and the other compound assignments. They follow IEEE 754 and can't fail. Integer arrays use the named functions.
 - **Arithmetic:** `add`, `subtract`, `multiply` and `negative` work on whole arrays for any `Scalar`, broadcasting their shapes; an integer result that doesn't fit is an `Overflow` error naming its index, never a crash. `divide` is true division for floats (the new `Float` interface), giving infinity or NaN on division by zero. **`Scalar` gained `checked_add`, `checked_sub` and `checked_mul`: a type of your own that implements it must add them.**

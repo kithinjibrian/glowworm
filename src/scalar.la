@@ -60,3 +60,11 @@ impl Scalar for f64 {
 public interface Float {}
 
 impl Float for f64 {}
+
+/**
+ * An integer element type: the types `floor_divide` accepts. Implemented for
+ * `i64`.
+ */
+public interface Integer {}
+
+impl Integer for i64 {}
