@@ -66,8 +66,10 @@ public fun matrix_transpose<T>(a: NdArray<T>): Result<NdArray<T>, ArrayError> {
 
 /**
  * Gives `a`'s values the shape `shape`. One entry may be `-1`, which becomes
- * whatever length makes the sizes match. The new array shares `a`'s values
- * until either is written to.
+ * whatever length makes the sizes match. The values are read in row-major
+ * order, and shared rather than copied whenever `a`'s layout lets the new
+ * shape read them in that order, as NumPy decides; a write to either array
+ * never reaches the other.
  *
  * Errors: `NegativeDimension` when an entry is below 0 and not `-1`;
  * `ShapeTooLarge` when the other entries' product doesn't fit in an `i64`;
@@ -96,7 +98,7 @@ public fun reshape<T>(a: NdArray<T>, shape: i64[]): Result<NdArray<T>, ArrayErro
         if known_count != size {
             return Err(ArrayError.CantReshape(a.shape(), shape));
         }
-        return Ok(trusted(shape, a.values()));
+        return Ok(reshaped(a, shape));
     }
     // With a 0 among the others, every length for -1 gives size 0, so none
     // is the answer.
@@ -104,11 +106,88 @@ public fun reshape<T>(a: NdArray<T>, shape: i64[]): Result<NdArray<T>, ArrayErro
         return Err(ArrayError.CantReshape(a.shape(), shape));
     }
     let worked_out = shape.map(fun(x) = if x == -1 { size / known_count } else { x });
-    Ok(trusted(worked_out, a.values()))
+    Ok(reshaped(a, worked_out))
 }
 
-/** Gives `a`'s values as one axis, in row-major order. `a` is unchanged. */
-public fun flatten<T>(a: NdArray<T>): NdArray<T> = trusted([a.size()], a.values());
+// `a` with the shape `shape`, which holds as many values: sharing `a`'s
+// values when some strides read them in the same row-major order, and
+// copying them when none do.
+fun reshaped<T>(a: NdArray<T>, shape: i64[]): NdArray<T> {
+    if a.size() == 0 {
+        return trusted(shape, []);
+    }
+    match nocopy_strides(a.shape(), a.strides(), shape) {
+        .Some(strides) => view(a, shape, strides, a.offset()),
+        .None => trusted(shape, a.values()),
+    }
+}
+
+// Strides that read the values of an array laid out by `old` and
+// `old_strides`, holding at least one value, in their row-major order with
+// the shape `new`; or `None` when there are none. A port of NumPy's
+// `_attempt_nocopy_reshape` for row-major order: the lengths are grouped
+// from the left into runs with equal products, and a group can be read as
+// new axes only if its old axes are contiguous with each other.
+fun nocopy_strides(old: i64[], old_strides: i64[], new: i64[]): Option<i64[]> {
+    // A length-1 axis is never stepped along, so its stride doesn't matter.
+    let mut lengths: i64[] = [];
+    let mut steps: i64[] = [];
+    for axis in 0..old.len {
+        if old[axis] != 1 {
+            lengths.push(old[axis]);
+            steps.push(old_strides[axis]);
+        }
+    }
+    let mut strides = [0; new.len];
+    let mut oi = 0;
+    let mut oj = 1;
+    let mut ni = 0;
+    let mut nj = 1;
+    while ni < new.len && oi < lengths.len {
+        // Widen the group on whichever side has the smaller product until
+        // the two match; equal sizes mean they always do.
+        let mut new_product = new[ni];
+        let mut old_product = lengths[oi];
+        while new_product != old_product {
+            if new_product < old_product {
+                new_product = new_product * new[nj];
+                nj = nj + 1;
+            } else {
+                old_product = old_product * lengths[oj];
+                oj = oj + 1;
+            }
+        }
+        for ok in oi..oj - 1 {
+            if steps[ok] != lengths[ok + 1] * steps[ok + 1] {
+                return None;
+            }
+        }
+        // The group's last new axis steps as its last old axis did; each one
+        // before it, over all the values the axes after it hold.
+        strides[nj - 1] = steps[oj - 1];
+        let mut nk = nj - 1;
+        while nk > ni {
+            strides[nk - 1] = strides[nk] * new[nk];
+            nk = nk - 1;
+        }
+        ni = nj;
+        nj = nj + 1;
+        oi = oj;
+        oj = oj + 1;
+    }
+    // Length-1 axes left at the end are never stepped along either.
+    let last = if ni >= 1 { strides[ni - 1] } else { 1 };
+    for nk in ni..new.len {
+        strides[nk] = last;
+    }
+    Some(strides)
+}
+
+/**
+ * Gives `a`'s values as one axis, in row-major order, sharing them when
+ * `reshape` would. `a` is unchanged.
+ */
+public fun flatten<T>(a: NdArray<T>): NdArray<T> = reshaped(a, [a.size()]);
 
 /**
  * Removes the axes `axes` from `a`, each of length 1. A negative axis counts

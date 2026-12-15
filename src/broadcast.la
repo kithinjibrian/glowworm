@@ -2,11 +2,9 @@
  * Broadcasting, as the array API standard defines it: shapes lined up from
  * their last axis, where each pair of lengths must be equal or one of them 1,
  * and a length of 1 is repeated to match the other.
- *
- * Doesn't make views: broadcasting an array copies its values.
  */
 
-import array { NdArray, check_shape, trusted };
+import array { NdArray, check_shape, view };
 import error { ArrayError };
 
 /**
@@ -61,7 +59,8 @@ fun length_at(shape: i64[], axis: i64, ndim: i64): i64 {
 }
 
 /**
- * Makes an array of `shape` by repeating `a`'s values. `a`'s shape must
+ * Makes an array of `shape` by repeating `a`'s values, sharing them rather
+ * than copying them. `a`'s shape must
  * broadcast to `shape` itself: `a` may only gain axes and stretch axes of
  * length 1. `a` is unchanged.
  *
@@ -80,8 +79,17 @@ public fun broadcast_to<T>(a: NdArray<T>, shape: i64[]): Result<NdArray<T>, Arra
             return Err(ArrayError.CantBroadcastTo(from, shape));
         }
     }
-    let values = a.values();
-    Ok(trusted(shape, broadcast_positions(from, shape).map(fun(p) = values[p])))
+    // An axis `a` doesn't have, or one of length 1 stretched to more, reads
+    // the same value all along: stride 0. The rest keep `a`'s strides.
+    let strides = a.strides();
+    let mut steps = [0; shape.len];
+    for axis in 0..shape.len {
+        let own = axis - (shape.len - from.len);
+        if own >= 0 && from[own] == shape[axis] {
+            steps[axis] = strides[own];
+        }
+    }
+    Ok(view(a, shape, steps, a.offset()))
 }
 
 // For each index of an array of shape `to`, in row-major order, the flat
