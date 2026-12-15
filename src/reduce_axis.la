@@ -6,8 +6,8 @@
  */
 
 import array { NdArray, positions, standard, trusted };
-import arith { index_of };
 import compare { larger, smaller };
+import elementwise { index_of };
 import error { ArrayError };
 import manip { normalize_axis };
 import reduce { all_of, any_of, first_best, fold, product_of };

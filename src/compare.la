@@ -7,7 +7,7 @@
 
 import array { NdArray, trusted };
 import broadcast { broadcast_positions, broadcast_shapes };
-import elementwise { map, zip_with };
+import elementwise { map, step, zip_with };
 import error { ArrayError };
 
 /**
@@ -98,12 +98,36 @@ public fun where<T>(
 ): Result<NdArray<T>, ArrayError> {
     let shape = broadcast_shapes([condition.shape(), x1.shape(), x2.shape()])?;
     let (cv, v1, v2) = (condition.values(), x1.values(), x2.values());
+    // The shape has passed the broadcast checks, so its size can be counted;
+    // when it holds values, every side holds at least one.
+    let count = shape.fold(1, fun(product, d) = product * d);
+    if count == 0 {
+        let none: T[] = [];
+        return Ok(trusted(shape, none));
+    }
+    // One loop into a list made at full length, as `zip_with` does: each side
+    // read at the position itself or at its one value when it can be, else
+    // through its broadcast positions.
+    let sides = [
+        step(condition.shape(), cv.len, shape),
+        step(x1.shape(), v1.len, shape),
+        step(x2.shape(), v2.len, shape),
+    ];
+    if sides.all(fun(s) = s.is_some()) {
+        let (sc, s1, s2) = (sides[0].unwrap(), sides[1].unwrap(), sides[2].unwrap());
+        let mut values = [v1[0]; count];
+        for i in 0..count {
+            values[i] = if cv[i * sc] { v1[i * s1] } else { v2[i * s2] };
+        }
+        return Ok(trusted(shape, values));
+    }
     let from_c = broadcast_positions(condition.shape(), shape);
     let from_1 = broadcast_positions(x1.shape(), shape);
     let from_2 = broadcast_positions(x2.shape(), shape);
-    let values = range(0, from_c.len).map(
-        fun(i) = if cv[from_c[i]] { v1[from_1[i]] } else { v2[from_2[i]] },
-    ).collect();
+    let mut values = [v1[0]; count];
+    for i in 0..count {
+        values[i] = if cv[from_c[i]] { v1[from_1[i]] } else { v2[from_2[i]] };
+    }
     Ok(trusted(shape, values))
 }
 

@@ -34,16 +34,148 @@ public fun zip_with<T, U, V>(
     b: NdArray<U>,
     f: fun(T, U): V,
 ): Result<NdArray<V>, ArrayError> {
+    let shape = shape_of(a, b)?;
     let (av, bv) = (a.values(), b.values());
-    if a.shape() == b.shape() {
-        // The same flat position is the same index in both: no positions
-        // to work out.
-        let values = av.iter().zip(bv.iter()).map(fun(pair) = f(pair.0, pair.1)).collect();
-        return Ok(trusted(a.shape(), values));
+    let n = size(shape);
+    if n == 0 {
+        let none: V[] = [];
+        return Ok(trusted(shape, none));
     }
-    let shape = broadcast_shapes([a.shape(), b.shape()])?;
-    let from_a = broadcast_positions(a.shape(), shape);
-    let from_b = broadcast_positions(b.shape(), shape);
-    let values = range(0, from_a.len).map(fun(i) = f(av[from_a[i]], bv[from_b[i]])).collect();
+    // One loop into a list made at full length: an iterator chain, or a list
+    // grown value by value, costs several times more.
+    match (step(a.shape(), av.len, shape), step(b.shape(), bv.len, shape)) {
+        (.Some(sa), .Some(sb)) => {
+            let mut values = [f(av[0], bv[0]); n];
+            for i in 1..n {
+                values[i] = f(av[i * sa], bv[i * sb]);
+            }
+            Ok(trusted(shape, values))
+        }
+        _ => {
+            let from_a = broadcast_positions(a.shape(), shape);
+            let from_b = broadcast_positions(b.shape(), shape);
+            let mut values = [f(av[from_a[0]], bv[from_b[0]]); n];
+            for i in 1..n {
+                values[i] = f(av[from_a[i]], bv[from_b[i]]);
+            }
+            Ok(trusted(shape, values))
+        }
+    }
+}
+
+// As `zip_with`, for an `f` that gives `None` where a value doesn't fit: the
+// array of `f`'s values when every one is `Some`, else `Overflow` at the index
+// of the first `None` in row-major order. The check is in the one loop, so no
+// list of `Option`s is made.
+fun zip_checked<T, U, V>(
+    a: NdArray<T>,
+    b: NdArray<U>,
+    f: fun(T, U): Option<V>,
+): Result<NdArray<V>, ArrayError> {
+    let shape = shape_of(a, b)?;
+    let (av, bv) = (a.values(), b.values());
+    let n = size(shape);
+    if n == 0 {
+        let none: V[] = [];
+        return Ok(trusted(shape, none));
+    }
+    match (step(a.shape(), av.len, shape), step(b.shape(), bv.len, shape)) {
+        (.Some(sa), .Some(sb)) => {
+            let mut values = [fits(f(av[0], bv[0]), 0, shape)?; n];
+            for i in 1..n {
+                match f(av[i * sa], bv[i * sb]) {
+                    .Some(value) => {
+                        values[i] = value;
+                    }
+                    .None => {
+                        return Err(ArrayError.Overflow(index_of(i, shape)));
+                    }
+                }
+            }
+            Ok(trusted(shape, values))
+        }
+        _ => {
+            let from_a = broadcast_positions(a.shape(), shape);
+            let from_b = broadcast_positions(b.shape(), shape);
+            let mut values = [fits(f(av[from_a[0]], bv[from_b[0]]), 0, shape)?; n];
+            for i in 1..n {
+                match f(av[from_a[i]], bv[from_b[i]]) {
+                    .Some(value) => {
+                        values[i] = value;
+                    }
+                    .None => {
+                        return Err(ArrayError.Overflow(index_of(i, shape)));
+                    }
+                }
+            }
+            Ok(trusted(shape, values))
+        }
+    }
+}
+
+// As `map`, for an `f` that gives `None` where a value doesn't fit: the array
+// of `f`'s values, else `Overflow` at the index of the first `None` in
+// row-major order.
+fun map_checked<T, U>(a: NdArray<T>, f: fun(T): Option<U>): Result<NdArray<U>, ArrayError> {
+    let shape = a.shape();
+    let av = a.values();
+    if av.len == 0 {
+        let none: U[] = [];
+        return Ok(trusted(shape, none));
+    }
+    let mut values = [fits(f(av[0]), 0, shape)?; av.len];
+    for i in 1..av.len {
+        match f(av[i]) {
+            .Some(value) => {
+                values[i] = value;
+            }
+            .None => {
+                return Err(ArrayError.Overflow(index_of(i, shape)));
+            }
+        }
+    }
     Ok(trusted(shape, values))
+}
+
+// The shape `a` and `b` broadcast to: either's, when they're the same.
+fun shape_of<T, U>(a: NdArray<T>, b: NdArray<U>): Result<i64[], ArrayError> {
+    if a.shape() == b.shape() {
+        return Ok(a.shape());
+    }
+    broadcast_shapes([a.shape(), b.shape()])
+}
+
+// How a side of `side_shape`, holding `count` values, is read at each flat
+// position `i` of the broadcast `shape`, when no positions need working out:
+// at `i` itself (1) when it has that shape, or its one value throughout (0).
+// `None` when it needs `broadcast_positions`.
+fun step(side_shape: i64[], count: i64, shape: i64[]): Option<i64> {
+    if side_shape == shape {
+        return Some(1);
+    }
+    if count == 1 { Some(0) } else { None }
+}
+
+// The number of values of `shape`, which has passed the shape checks, so it
+// can be counted.
+fun size(shape: i64[]): i64 = shape.fold(1, fun(product, d) = product * d);
+
+// The value in `result`, or `Overflow` at `position` of `shape`.
+fun fits<T>(result: Option<T>, position: i64, shape: i64[]): Result<T, ArrayError> = match result {
+    .Some(value) => Ok(value),
+    .None => Err(ArrayError.Overflow(index_of(position, shape))),
+};
+
+// The index, one entry per axis, of flat `position` in a row-major array of
+// `shape`.
+fun index_of(position: i64, shape: i64[]): i64[] {
+    let mut index = [0; shape.len];
+    let mut rest = position;
+    let mut axis = shape.len - 1;
+    while axis >= 0 {
+        index[axis] = rest % shape[axis];
+        rest /= shape[axis];
+        axis -= 1;
+    }
+    index
 }

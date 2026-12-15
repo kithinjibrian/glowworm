@@ -1,0 +1,90 @@
+/**
+ * Times glowworm's element-by-element operations on a million values, so a
+ * change can be measured against them. Run it optimised, as programs run:
+ * `lughac run -O2 examples/speed.la`. Timings vary by machine; compare runs
+ * on the same one.
+ */
+import glowworm as gw;
+import std.random;
+
+fun main(console: Console, clock: Clock) {
+    match timings(console, clock) {
+        .Ok(_) => {}
+        .Err(e) => console.println("error: {e}"),
+    }
+}
+
+// Each operation on a million values, five rounds, the best time of each
+// printed, since a busy machine slows some rounds. A count of the values each
+// result holds is kept, so no result goes unused.
+fun timings(console: Console, clock: Clock): Result<i64, gw.ArrayError> {
+    let mut rng = random.seeded(1);
+    let a = gw.uniform(mut rng, 0.0, 1.0, [1000, 1000])?;
+    let b = gw.uniform(mut rng, 0.0, 1.0, [1000, 1000])?;
+    let row = gw.uniform(mut rng, 0.0, 1.0, [1000])?;
+    let ints = gw.integers(mut rng, 0, 100, [1000, 1000])?;
+    let names = [
+        "a + b",
+        "a + 0.5",
+        "a + row",
+        "a / b",
+        "less(a, b)",
+        "maximum(a, b)",
+        "where(a < b, a, b)",
+        "ints * ints + 1",
+        "-ints",
+        "exp(a)",
+        "sum_axis(a, 0)",
+        "transpose(a) + 0.5",
+    ];
+    let mut best = [i64.MAX; names.len];
+    let mut kept = 0;
+    for _ in 0..5 {
+        let mut times: i64[] = [];
+        let mut start = clock.now_ms();
+        kept = kept + (a + b).size();
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        kept = kept + (a + 0.5).size();
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        kept = kept + (a + row).size();
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        kept = kept + (a / b).size();
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        let below = gw.less(a, b)?;
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        kept = kept + gw.maximum(a, b)?.size();
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        kept = kept + gw.where(below, a, b)?.size();
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        kept = kept + (ints * ints + 1).size();
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        kept = kept + (-ints).size();
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        kept = kept + gw.exp(a).size();
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        kept = kept + gw.sum_axis(a, 0, false)?.size();
+        times.push(clock.now_ms() - start);
+        start = clock.now_ms();
+        kept = kept + (gw.matrix_transpose(a)? + 0.5).size();
+        times.push(clock.now_ms() - start);
+        for k in 0..names.len {
+            if times[k] < best[k] {
+                best[k] = times[k];
+            }
+        }
+    }
+    for k in 0..names.len {
+        console.println("{names[k]:<20} {best[k]} ms");
+    }
+    Ok(kept)
+}

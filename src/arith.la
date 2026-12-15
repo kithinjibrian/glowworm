@@ -8,7 +8,7 @@
  */
 
 import array { NdArray, trusted };
-import elementwise { map, zip_with };
+import elementwise { index_of, map, map_checked, zip_checked, zip_with };
 import error { ArrayError };
 import scalar { FloorDivisible, Float, Scalar };
 
@@ -19,21 +19,26 @@ import scalar { FloorDivisible, Float, Scalar };
  * `Overflow` holding the first index, in row-major order, whose sum doesn't
  * fit the element type.
  */
-public fun add<T: Scalar>(a: NdArray<T>, b: NdArray<T>): Result<NdArray<T>, ArrayError> = all_fit(
-    zip_with(a, b, fun(x, y) = x.checked_add(y))?,
+public fun add<T: Scalar>(
+    a: NdArray<T>,
+    b: NdArray<T>,
+): Result<NdArray<T>, ArrayError> = zip_checked(
+    a,
+    b,
+    fun(x, y) = x.checked_add(y),
 );
 
 /** Subtracts `b` from `a` value by value, broadcasting. Errors: as `add`. */
 public fun subtract<T: Scalar>(
     a: NdArray<T>,
     b: NdArray<T>,
-): Result<NdArray<T>, ArrayError> = all_fit(zip_with(a, b, fun(x, y) = x.checked_sub(y))?);
+): Result<NdArray<T>, ArrayError> = zip_checked(a, b, fun(x, y) = x.checked_sub(y));
 
 /** Multiplies `a` and `b` value by value, broadcasting. Errors: as `add`. */
 public fun multiply<T: Scalar>(
     a: NdArray<T>,
     b: NdArray<T>,
-): Result<NdArray<T>, ArrayError> = all_fit(zip_with(a, b, fun(x, y) = x.checked_mul(y))?);
+): Result<NdArray<T>, ArrayError> = zip_checked(a, b, fun(x, y) = x.checked_mul(y));
 
 /**
  * Turns the sign of every value of `a`; for floats, `0.0` gives `-0.0`.
@@ -41,8 +46,9 @@ public fun multiply<T: Scalar>(
  * Errors: `Overflow` holding the first index whose negation doesn't fit, such
  * as `i64.MIN`'s.
  */
-public fun negative<T: Scalar>(a: NdArray<T>): Result<NdArray<T>, ArrayError> = all_fit(
-    map(a, fun(x) = x.checked_neg()),
+public fun negative<T: Scalar>(a: NdArray<T>): Result<NdArray<T>, ArrayError> = map_checked(
+    a,
+    fun(x) = x.checked_neg(),
 );
 
 /**
@@ -52,8 +58,9 @@ public fun negative<T: Scalar>(a: NdArray<T>): Result<NdArray<T>, ArrayError> = 
  * Errors: `Overflow` holding the first index whose absolute value doesn't
  * fit, such as `i64.MIN`'s.
  */
-public fun abs<T: Scalar + Num>(a: NdArray<T>): Result<NdArray<T>, ArrayError> = all_fit(
-    map(a, fun(x) = magnitude(x)),
+public fun abs<T: Scalar + Num>(a: NdArray<T>): Result<NdArray<T>, ArrayError> = map_checked(
+    a,
+    fun(x) = magnitude(x),
 );
 
 // `x` without its sign: zero for either zero, so `-0.0` loses its sign, and
@@ -170,18 +177,4 @@ fun all_fit<T>(results: NdArray<Option<T>>): Result<NdArray<T>, ArrayError> {
         }
     }
     Ok(trusted(results.shape(), values))
-}
-
-// The index, one entry per axis, of flat `position` in a row-major array of
-// `shape`.
-fun index_of(position: i64, shape: i64[]): i64[] {
-    let mut index = [0; shape.len];
-    let mut rest = position;
-    let mut axis = shape.len - 1;
-    while axis >= 0 {
-        index[axis] = rest % shape[axis];
-        rest /= shape[axis];
-        axis -= 1;
-    }
-    index
 }

@@ -8,8 +8,8 @@
  */
 
 import array { NdArray };
-import arith { index_of };
 import compare { larger, smaller };
+import elementwise { index_of };
 import error { ArrayError };
 import scalar { Float, Scalar };
 
