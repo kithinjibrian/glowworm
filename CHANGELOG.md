@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Reduce over several axes at once:** `sum_axes`, `prod_axes`, `min_axes`, `max_axes`, `mean_axes`, `all_axes` and `any_axes` take a list of axes, in any order, as the array API's tuple of axes does; an empty list reduces nothing.
 - **`floor_divide` and `remainder` take floats,** with NumPy's results to the last bit, infinities and signed zeros included; a float divisor of zero gives infinity or NaN, not an error. Integers are unchanged. **The `Integer` interface is now `FloorDivisible`:** a type of your own that had `impl gw.Integer for T {}` needs `impl gw.FloorDivisible for T {}` instead.
 - **More float functions:** `round` (halves to even), `trunc`, `log10`, `sin`, `cos`, `tan` and `atan` on float arrays; `pow` and `atan2`, which broadcast two arrays; and `abs`, for integers and floats, refusing `i64.MIN` with `Overflow`. Results match NumPy's, NaN, infinity and signed zeros included.
 - **`broadcast_to`, `reshape` and `flatten` share values too:** a broadcast repeats the original's values without copying them, and a reshape or flatten of a slice or transpose shares its values whenever they can be read in the new order, as NumPy decides, and copies them otherwise. Results are as before.

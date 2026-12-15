@@ -1,0 +1,109 @@
+/** Tests for reducing over several axes at once, each against NumPy's result. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// [2, 3, 4], counting up from 0.
+fun cube(): gw.NdArray<i64> = made(gw.reshape(made(gw.arange(0, 24, 1)), [2, 3, 4]));
+
+// `cube` as floats.
+fun cube_f(): gw.NdArray<f64> = gw.map(cube(), fun(v) = v.round<f64>());
+
+@test
+fun sum_axes_reduces_every_axis_listed() {
+    assert_eq("{made(gw.sum_axes(cube(), [0, 2], false))}", "array([ 60,  92, 124])");
+    assert_eq("{made(gw.sum_axes(cube(), [2, 0], false))}", "array([ 60,  92, 124])");
+    assert_eq(
+        "{made(gw.sum_axes(cube(), [2, 0], true))}",
+        "array([[[ 60],\n        [ 92],\n        [124]]])",
+    );
+    assert_eq("{made(gw.sum_axes(cube(), [1, 2], false))}", "array([ 66, 210])");
+    assert_eq("{made(gw.sum_axes(cube(), [1, 2], true))}", "array([[[ 66]],\n\n       [[210]]])");
+    assert_eq("{made(gw.sum_axes(cube(), [0, 1, 2], false))}", "array(276)");
+    assert_eq("{made(gw.sum_axes(cube(), [0, 1, 2], true))}", "array([[[276]]])");
+}
+
+@test
+fun each_reduction_over_several_axes() {
+    assert_eq(
+        "{made(gw.prod_axes(cube(), [1, 2], false))}",
+        "array([              0, 647647525324800])",
+    );
+    assert_eq("{made(gw.min_axes(cube(), [0, 1], false))}", "array([0, 1, 2, 3])");
+    assert_eq("{made(gw.max_axes(cube(), [-1, 0], false))}", "array([15, 19, 23])");
+    assert_eq("{made(gw.mean_axes(cube_f(), [0, 1], false))}", "array([10., 11., 12., 13.])");
+    let nonzero = gw.map(cube(), fun(v) = v != 0);
+    assert_eq("{made(gw.all_axes(nonzero, [0, 1], false))}", "array([false,  true,  true,  true])");
+    let fives = gw.map(cube(), fun(v) = v % 5 == 0);
+    assert_eq("{made(gw.any_axes(fives, [1, 2], false))}", "array([true, true])");
+}
+
+@test
+fun a_float_sum_over_every_axis_is_sum_to_the_bit() {
+    let tenths = made(gw.full([10, 20], 0.1));
+    let mut in_order = 0.0;
+    for _ in 0..200 {
+        in_order = in_order + 0.1;
+    }
+    let whole = made(gw.sum(tenths));
+    assert_eq(whole != in_order, true);
+    assert_eq(made(gw.sum_axes(tenths, [0, 1], false)).get([]), Ok(whole));
+    assert_eq(made(gw.sum_axes(tenths, [1, 0], true)).get([0, 0]), Ok(whole));
+}
+
+@test
+fun no_axes_reduces_nothing() {
+    assert_eq("{made(gw.sum_axes(cube(), [], false))}", "{cube()}");
+    assert_eq("{made(gw.max_axes(cube(), [], true))}", "{cube()}");
+    let negative_zero = made(gw.from([1], [-0.0]));
+    assert_eq(made(gw.sum_axes(negative_zero, [], false)).get([0]).map(fun(v) = "{v}"), Ok("0.0"));
+}
+
+@test
+fun axes_out_of_range_or_repeated_are_refused() {
+    assert_eq(
+        error_of(gw.sum_axes(cube(), [0, 3], false)),
+        Some(gw.ArrayError.AxisOutOfRange(3, [2, 3, 4])),
+    );
+    assert_eq(
+        error_of(gw.min_axes(cube(), [-4], false)),
+        Some(gw.ArrayError.AxisOutOfRange(-4, [2, 3, 4])),
+    );
+    assert_eq(
+        error_of(gw.sum_axes(cube(), [0, 0], false)),
+        Some(gw.ArrayError.RepeatedAxis([0, 0], [2, 3, 4])),
+    );
+    assert_eq(
+        error_of(gw.all_axes(gw.map(cube(), fun(v) = v > 0), [0, -3], false)),
+        Some(gw.ArrayError.RepeatedAxis([0, -3], [2, 3, 4])),
+    );
+}
+
+@test
+fun empty_axes_and_empty_results() {
+    let empty = made(gw.zeros<f64>([2, 0, 3]));
+    assert_eq(error_of(gw.min_axes(empty, [1, 2], false)), Some(gw.ArrayError.EmptyArray("min")));
+    assert_eq(error_of(gw.mean_axes(empty, [0, 1], false)), Some(gw.ArrayError.EmptyArray("mean")));
+    assert_eq(made(gw.min_axes(empty, [0, 2], false)).shape(), [0]);
+    assert_eq("{made(gw.sum_axes(empty, [0, 1], false))}", "array([0., 0., 0.])");
+    assert_eq(
+        "{made(gw.prod_axes(empty, [1], true))}",
+        "array([[[1., 1., 1.]],\n\n       [[1., 1., 1.]]])",
+    );
+}
+
+@test
+fun overflow_names_the_index_where_a_lane_stopped_fitting() {
+    let a = made(gw.from([2, 2, 2], [1, 1, 0, 0, i64.MAX, 0, 0, 0]));
+    assert_eq(error_of(gw.sum_axes(a, [0, 2], false)), Some(gw.ArrayError.Overflow([1, 0, 0])));
+}

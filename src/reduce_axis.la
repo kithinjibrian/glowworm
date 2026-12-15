@@ -1,12 +1,11 @@
 /**
- * Reducing an array along one axis: each lane, the values along the axis with
- * the other indexes fixed, reduced as the whole-array reductions reduce an
- * array. The axis is removed from the shape, or kept with length 1.
- *
- * Doesn't reduce over several axes at once: reduce one after another.
+ * Reducing an array along one axis or several: each lane, the values along
+ * the reduced axes with the other indexes fixed, reduced as the whole-array
+ * reductions reduce an array. The reduced axes are removed from the shape, or
+ * kept with length 1.
  */
 
-import array { NdArray, trusted };
+import array { NdArray, positions, standard, trusted };
 import arith { index_of };
 import compare { larger, smaller };
 import error { ArrayError };
@@ -26,8 +25,25 @@ public fun sum_axis<T: Scalar>(
     a: NdArray<T>,
     axis: i64,
     keep: bool,
+): Result<NdArray<T>, ArrayError> = sum_axes(a, [axis], keep);
+
+/**
+ * Adds up each lane of `a` over every axis in `axes`, as `sum_axis` adds one
+ * axis: a lane is the values whose other indexes are equal, in row-major
+ * order over the reduced axes, whatever order `axes` lists them in. With
+ * `keep`, each reduced axis stays with length 1. Over every axis the result
+ * is `sum(a)` as a 0-D array; over none, `a`'s values, each summed alone.
+ *
+ * Errors: `AxisOutOfRange` holding the first entry that isn't one of `a`'s
+ * axes, counting back from -1; `RepeatedAxis` when two entries name the same
+ * axis; `Overflow` as `sum_axis`.
+ */
+public fun sum_axes<T: Scalar>(
+    a: NdArray<T>,
+    axes: i64[],
+    keep: bool,
 ): Result<NdArray<T>, ArrayError> = each_checked(
-    lanes(a, axis, keep)?,
+    lanes(a, axes, keep)?,
     a.shape(),
     fun(values) = T.add_up(values),
 );
@@ -37,8 +53,15 @@ public fun prod_axis<T: Scalar>(
     a: NdArray<T>,
     axis: i64,
     keep: bool,
+): Result<NdArray<T>, ArrayError> = prod_axes(a, [axis], keep);
+
+/** Multiplies each lane of `a` over the axes in `axes`, read as `sum_axes` reads them; 1 for an empty lane. Errors: as `sum_axes`. */
+public fun prod_axes<T: Scalar>(
+    a: NdArray<T>,
+    axes: i64[],
+    keep: bool,
 ): Result<NdArray<T>, ArrayError> = each_checked(
-    lanes(a, axis, keep)?,
+    lanes(a, axes, keep)?,
     a.shape(),
     fun(values) = product_of(values),
 );
@@ -53,9 +76,23 @@ public fun min_axis<T: Num>(
     a: NdArray<T>,
     axis: i64,
     keep: bool,
+): Result<NdArray<T>, ArrayError> = min_axes(a, [axis], keep);
+
+/**
+ * The smallest value of each lane of `a` over the axes in `axes`, read as
+ * `sum_axes` reads them.
+ *
+ * Errors: `AxisOutOfRange` and `RepeatedAxis` as `sum_axes`;
+ * `EmptyArray("min")` when a reduced axis has length 0, even if the result
+ * has no values.
+ */
+public fun min_axes<T: Num>(
+    a: NdArray<T>,
+    axes: i64[],
+    keep: bool,
 ): Result<NdArray<T>, ArrayError> = Ok(
     each(
-        non_empty(lanes(a, axis, keep)?, "min")?,
+        non_empty(lanes(a, axes, keep)?, "min")?,
         fun(values) = fold(values, fun(x, y) = smaller(x, y)),
     ),
 );
@@ -65,9 +102,16 @@ public fun max_axis<T: Num>(
     a: NdArray<T>,
     axis: i64,
     keep: bool,
+): Result<NdArray<T>, ArrayError> = max_axes(a, [axis], keep);
+
+/** The largest value of each lane over the axes in `axes`. Errors: as `min_axes`, naming `max`. */
+public fun max_axes<T: Num>(
+    a: NdArray<T>,
+    axes: i64[],
+    keep: bool,
 ): Result<NdArray<T>, ArrayError> = Ok(
     each(
-        non_empty(lanes(a, axis, keep)?, "max")?,
+        non_empty(lanes(a, axes, keep)?, "max")?,
         fun(values) = fold(values, fun(x, y) = larger(x, y)),
     ),
 );
@@ -82,7 +126,7 @@ public fun argmin_axis<T: Num>(
     keep: bool,
 ): Result<NdArray<i64>, ArrayError> = Ok(
     each(
-        non_empty(lanes(a, axis, keep)?, "argmin")?,
+        non_empty(lanes(a, [axis], keep)?, "argmin")?,
         fun(values) = first_best(values, fun(x, y) = x < y),
     ),
 );
@@ -94,7 +138,7 @@ public fun argmax_axis<T: Num>(
     keep: bool,
 ): Result<NdArray<i64>, ArrayError> = Ok(
     each(
-        non_empty(lanes(a, axis, keep)?, "argmax")?,
+        non_empty(lanes(a, [axis], keep)?, "argmax")?,
         fun(values) = first_best(values, fun(x, y) = x > y),
     ),
 );
@@ -107,9 +151,20 @@ public fun mean_axis<T: Float + Scalar + Num>(
     a: NdArray<T>,
     axis: i64,
     keep: bool,
+): Result<NdArray<T>, ArrayError> = mean_axes(a, [axis], keep);
+
+/**
+ * The mean of each lane of `a` over the axes in `axes`: its sum, added in
+ * pairs, over the product of their lengths. For floats only. Errors: as
+ * `min_axes`, naming `mean`.
+ */
+public fun mean_axes<T: Float + Scalar + Num>(
+    a: NdArray<T>,
+    axes: i64[],
+    keep: bool,
 ): Result<NdArray<T>, ArrayError> {
-    let split = non_empty(lanes(a, axis, keep)?, "mean")?;
-    let count = T.from_i64(split.length);
+    let split = non_empty(lanes(a, axes, keep)?, "mean")?;
+    let count = T.from_i64(split.pattern.len);
     each_checked(split, a.shape(), fun(values) = match T.add_up(values) {
         .Ok(total) => Ok(total / count),
         .Err(position) => Err(position),
@@ -121,8 +176,15 @@ public fun all_axis(
     a: NdArray<bool>,
     axis: i64,
     keep: bool,
+): Result<NdArray<bool>, ArrayError> = all_axes(a, [axis], keep);
+
+/** Says, for each lane of `a` over the axes in `axes`, whether all its values are true; true for an empty lane. Errors: `AxisOutOfRange` and `RepeatedAxis` as `sum_axes`. */
+public fun all_axes(
+    a: NdArray<bool>,
+    axes: i64[],
+    keep: bool,
 ): Result<NdArray<bool>, ArrayError> = Ok(
-    each(lanes(a, axis, keep)?, fun(values) = all_of(values)),
+    each(lanes(a, axes, keep)?, fun(values) = all_of(values)),
 );
 
 /** Says, for each lane of `a` along `axis`, whether any value is true; false along an empty axis. Errors: `AxisOutOfRange`. */
@@ -130,69 +192,81 @@ public fun any_axis(
     a: NdArray<bool>,
     axis: i64,
     keep: bool,
+): Result<NdArray<bool>, ArrayError> = any_axes(a, [axis], keep);
+
+/** Says, for each lane of `a` over the axes in `axes`, whether any value is true; false for an empty lane. Errors: as `all_axes`. */
+public fun any_axes(
+    a: NdArray<bool>,
+    axes: i64[],
+    keep: bool,
 ): Result<NdArray<bool>, ArrayError> = Ok(
-    each(lanes(a, axis, keep)?, fun(values) = any_of(values)),
+    each(lanes(a, axes, keep)?, fun(values) = any_of(values)),
 );
 
-// An array split into lanes along one axis: the result's shape, each lane's
-// values in the result's row-major order, where in `a`'s values each lane
-// starts, how far apart its values are there, and the axis's length.
+// An array split into lanes over some of its axes: the result's shape, each
+// lane's values in the result's row-major order, where in `a`'s row-major
+// values each lane starts, and the offsets from its start of a lane's values,
+// the same for every lane. A lane has as many values as `pattern` offsets.
 struct Lanes<T> {
     shape: i64[],
     lanes: T[][],
     starts: i64[],
-    stride: i64,
-    length: i64,
+    pattern: i64[],
 }
 
-// `a` split into lanes along `axis`, with the result's shape keeping the axis
-// as length 1 or not.
-fun lanes<T>(a: NdArray<T>, axis: i64, keep: bool): Result<Lanes<T>, ArrayError> {
+// `a` split into lanes over `axes`, with the result's shape keeping each
+// reduced axis as length 1 or not.
+fun lanes<T>(a: NdArray<T>, axes: i64[], keep: bool): Result<Lanes<T>, ArrayError> {
     let shape = a.shape();
-    let at = match normalize_axis(axis, shape.len) {
-        .Some(at) => at,
-        .None => {
-            return Err(ArrayError.AxisOutOfRange(axis, shape));
+    let mut reduced = [false; shape.len];
+    for axis of axes {
+        let at = match normalize_axis(axis, shape.len) {
+            .Some(at) => at,
+            .None => {
+                return Err(ArrayError.AxisOutOfRange(axis, shape));
+            }
+        };
+        if reduced[at] {
+            return Err(ArrayError.RepeatedAxis(axes, shape));
         }
-    };
-    // In row-major order the axis sits between `outer` blocks of `length`
-    // steps, each step `stride` values long.
-    let length = shape[at];
-    let mut outer = 1;
-    for i in 0..at {
-        outer = outer * shape[i];
+        reduced[at] = true;
     }
-    let mut stride = 1;
-    for i in at + 1..shape.len {
-        stride = stride * shape[i];
-    }
-    let values = a.values();
-    let mut found: T[][] = [];
-    let mut starts: i64[] = [];
-    for o in 0..outer {
-        for k in 0..stride {
-            let start = o * length * stride + k;
-            starts.push(start);
-            found.push(range(0, length).map(fun(j) = values[start + j * stride]).collect());
-        }
-    }
+    // Every lane is read from the same row-major values, so one pattern of
+    // offsets, over the reduced axes, serves them all; the starts run over
+    // the kept axes the same way. Both go in increasing axis order.
+    let strides = standard(shape);
     let mut kept: i64[] = [];
+    let mut kept_strides: i64[] = [];
+    let mut across: i64[] = [];
+    let mut across_strides: i64[] = [];
+    let mut result: i64[] = [];
     for i in 0..shape.len {
-        if i != at {
+        if reduced[i] {
+            across.push(shape[i]);
+            across_strides.push(strides[i]);
+            if keep {
+                result.push(1);
+            }
+        } else {
             kept.push(shape[i]);
-        } else if keep {
-            kept.push(1);
+            kept_strides.push(strides[i]);
+            result.push(shape[i]);
         }
     }
-    Ok(Lanes { shape: kept, lanes: found, starts, stride, length })
+    let pattern = positions(across, across_strides, 0);
+    let starts = positions(kept, kept_strides, 0);
+    let values = a.values();
+    let found: T[][] = starts.map(fun(start) = pattern.map(fun(offset) = values[start + offset]));
+    Ok(Lanes { shape: result, lanes: found, starts, pattern })
 }
 
-// `split`, or `EmptyArray` naming the reduction when its axis has length 0:
+// `split`, or `EmptyArray` naming the reduction when a reduced axis has
+// length 0:
 // there is nothing to take the max of, even when there are no lanes.
 fun non_empty<T>(
     split: Lanes<T>,
     name: string,
-): Result<Lanes<T>, ArrayError> = if split.length == 0 {
+): Result<Lanes<T>, ArrayError> = if split.pattern.len == 0 {
     Err(ArrayError.EmptyArray(name))
 } else {
     Ok(split)
@@ -218,7 +292,7 @@ fun each_checked<T>(
             .Ok(value) => results.push(value),
             .Err(position) => {
                 return Err(
-                    ArrayError.Overflow(index_of(split.starts[i] + position * split.stride, shape)),
+                    ArrayError.Overflow(index_of(split.starts[i] + split.pattern[position], shape)),
                 );
             }
         }
