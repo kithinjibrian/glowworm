@@ -1,0 +1,136 @@
+/**
+ * Tests for random order and random picks. Lugha's generator isn't NumPy's,
+ * so these check the rules, each from a fixed seed so they never flake.
+ */
+import glowworm as gw;
+import std.random;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]].
+fun m(): gw.NdArray<i64> = made(gw.reshape(made(gw.arange(0, 12, 1)), [3, 4]));
+
+// `a`'s values, sorted rising, as text.
+fun sorted_text(
+    a: gw.NdArray<i64>,
+): string = "{made(gw.sort(made(gw.reshape(a, [a.size()])), 0, false))}";
+
+@test
+fun a_permutation_holds_each_number_once_in_every_order_alike() {
+    let mut rng = random.seeded(1);
+    let p = made(gw.permutation(mut rng, 10));
+    assert_eq(p.shape(), [10]);
+    assert_eq(sorted_text(p), "{made(gw.arange(0, 10, 1))}");
+    assert_eq(made(gw.permutation(mut rng, 0)).shape(), [0]);
+    let mut counts = [0; 27];
+    for _ in 0..6000 {
+        let v = made(gw.permutation(mut rng, 3)).values();
+        counts[v[0] * 9 + v[1] * 3 + v[2]] = counts[v[0] * 9 + v[1] * 3 + v[2]] + 1;
+    }
+    let seen = counts.filter(fun(c) = c > 0);
+    assert_eq(seen.len, 6);
+    assert(seen.all(fun(c) = c >= 900 && c <= 1100));
+}
+
+@test
+fun shuffle_keeps_each_slice_whole() {
+    let mut rng = random.seeded(2);
+    let rows = made(gw.shuffle(mut rng, m(), 0));
+    assert_eq(rows.shape(), [3, 4]);
+    for r in 0..3 {
+        let row = made(gw.slice(rows, [gw.Slice.At(r)])).values();
+        assert_eq(row[0] % 4, 0);
+        assert_eq(row, [row[0], row[0] + 1, row[0] + 2, row[0] + 3]);
+    }
+    assert_eq(
+        sorted_text(made(gw.slice(rows, [gw.Slice.All, gw.Slice.At(0)]))),
+        "array([0, 4, 8])",
+    );
+    let columns = made(gw.shuffle(mut rng, m(), -1));
+    for c in 0..4 {
+        let column = made(gw.slice(columns, [gw.Slice.All, gw.Slice.At(c)])).values();
+        assert_eq(column, [column[0], column[0] + 4, column[0] + 8]);
+    }
+    assert_eq(sorted_text(columns), sorted_text(m()));
+    assert_eq("{m()}", "{made(gw.reshape(made(gw.arange(0, 12, 1)), [3, 4]))}");
+    let mut one = random.seeded(9);
+    let mut two = random.seeded(9);
+    assert_eq("{made(gw.shuffle(mut one, m(), 1))}", "{made(gw.shuffle(mut two, m(), 1))}");
+}
+
+@test
+fun choice_without_replacement_picks_different_slices() {
+    let mut rng = random.seeded(3);
+    let two_rows = made(gw.choice(mut rng, m(), [2], 0, false));
+    assert_eq(two_rows.shape(), [2, 4]);
+    let firsts = made(gw.slice(two_rows, [gw.Slice.All, gw.Slice.At(0)])).values();
+    assert(firsts[0] != firsts[1]);
+    assert(firsts.all(fun(f) = f % 4 == 0));
+    let columns = made(gw.choice(mut rng, m(), [2], 1, false));
+    assert_eq(columns.shape(), [3, 2]);
+    let all = made(gw.choice(mut rng, m(), [3], 0, false));
+    assert_eq(sorted_text(all), sorted_text(m()));
+    let grid = made(gw.choice(mut rng, made(gw.arange(0, 6, 1)), [2, 3], 0, false));
+    assert_eq(grid.shape(), [2, 3]);
+    assert_eq(sorted_text(grid), "array([0, 1, 2, 3, 4, 5])");
+}
+
+@test
+fun choice_with_replacement_takes_any_slice() {
+    let mut rng = random.seeded(4);
+    let picks = made(gw.choice(mut rng, made(gw.arange(10, 16, 1)), [3, 3], 0, true));
+    assert_eq(picks.shape(), [3, 3]);
+    assert(picks.values().all(fun(v) = v >= 10 && v < 16));
+    let single = made(gw.choice(mut rng, m(), [], 0, true));
+    assert_eq(single.shape(), [4]);
+    assert_eq(single.values()[0] % 4, 0);
+    let ones = made(gw.choice(mut rng, made(gw.full([1], 7)), [5], 0, true));
+    assert_eq(ones.values(), [7, 7, 7, 7, 7]);
+    let fair = made(gw.choice(mut rng, made(gw.arange(0, 6, 1)), [6000], 0, true)).values();
+    for v in 0..6 {
+        let times = fair.filter(fun(x) = x == v).len;
+        assert(times >= 900 && times <= 1100);
+    }
+}
+
+@test
+fun bad_requests_are_refused_before_drawing() {
+    let mut rng = random.seeded(5);
+    assert_eq(error_of(gw.permutation(mut rng, -1)), Some(gw.ArrayError.NegativeDimension([-1])));
+    assert_eq(error_of(gw.shuffle(mut rng, m(), 2)), Some(gw.ArrayError.AxisOutOfRange(2, [3, 4])));
+    assert_eq(
+        error_of(gw.shuffle(mut rng, made(gw.full([], 1)), 0)),
+        Some(gw.ArrayError.AxisOutOfRange(0, [])),
+    );
+    assert_eq(
+        error_of(gw.choice(mut rng, m(), [2], -3, true)),
+        Some(gw.ArrayError.AxisOutOfRange(-3, [3, 4])),
+    );
+    assert_eq(
+        error_of(gw.choice(mut rng, m(), [-2], 0, true)),
+        Some(gw.ArrayError.NegativeDimension([-2])),
+    );
+    assert_eq(
+        error_of(gw.choice(mut rng, m(), [5], 0, false)),
+        Some(gw.ArrayError.BadDistribution("can't choose 5 of 3 without replacement")),
+    );
+    let empty = made(gw.zeros<i64>([0, 2]));
+    assert_eq(
+        error_of(gw.choice(mut rng, empty, [1], 0, true)),
+        Some(gw.ArrayError.BadDistribution("can't choose from an axis of length 0")),
+    );
+    assert_eq(made(gw.choice(mut rng, empty, [0], 0, true)).shape(), [0, 2]);
+    assert_eq(made(gw.choice(mut rng, empty, [0], 0, false)).shape(), [0, 2]);
+    let mut fresh = random.seeded(5);
+    assert_eq(rng.next_u64(), fresh.next_u64());
+}

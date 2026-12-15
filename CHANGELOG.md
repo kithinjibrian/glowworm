@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Random order and picks:** `permutation(mut rng, n)` gives `0..n` in random order, `shuffle(mut rng, a, axis)` a new array with the slices along an axis in random order, and `choice(mut rng, a, shape, axis, replace)` picks slices at random, with or without repeats, as NumPy's `Generator` does.
 - **Random arrays:** `uniform`, `normal` and `integers` fill an array of any shape from an `Rng` of `std.random` that the caller passes as `mut rng`, so a seed always gives the same arrays and each call moves the generator on. Parameters that make no distribution are the new `BadDistribution` error.
 - **CSV:** `to_csv(a)` writes a 1-D or 2-D array of numbers as CSV text, and `from_csv<T>(text)` reads a table back as a 2-D array, skipping blank and `#` lines and reading `nan` and `inf` as other tools write them. Neither touches a file: the caller reads and writes the text. Values a type can read are the new `FromText` interface's; text that isn't a table of numbers is the new `CantParse` or `RaggedLine` error, naming the line and column.
 - **Searching:** `searchsorted(sorted, values, side)` finds where values would go in a sorted array, by binary search, with `gw.Side.Left` or `gw.Side.Right`; `unique_values`, `unique_counts`, `unique_inverse` and `unique_all` give an array's distinct values, sorted, with their counts, first places and where each value went, every NaN distinct as the array API says. A one-axis array was needed and not given is the new error `NotOneAxis`.

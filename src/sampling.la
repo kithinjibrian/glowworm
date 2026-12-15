@@ -6,6 +6,8 @@
 
 import array { NdArray, check_shape, trusted };
 import error { ArrayError };
+import indexing { take };
+import manip { normalize_axis };
 import std.random;
 
 /**
@@ -98,6 +100,100 @@ public fun integers(
         values[i] = if fits { rng.between(low, high) } else { wide(mut rng, low, high) };
     }
     Ok(trusted(shape, values))
+}
+
+/**
+ * The numbers `0..n` in random order, every order equally likely, as a 1-D
+ * array.
+ *
+ * Errors, before anything is drawn: `NegativeDimension` when `n` is
+ * negative.
+ */
+public fun permutation(mut rng: random.Rng, n: i64): Result<NdArray<i64>, ArrayError> {
+    if n < 0 {
+        return Err(ArrayError.NegativeDimension([n]));
+    }
+    Ok(trusted([n], fisher_yates(mut rng, n, n)))
+}
+
+/**
+ * A new array of `a`'s shape with the slices along `axis` in random order,
+ * every order equally likely, as NumPy's `permutation(a, axis)` gives. `a`
+ * is unchanged.
+ *
+ * Errors, before anything is drawn: `AxisOutOfRange` when `axis` isn't one
+ * of `a`'s, counting back from -1, a 0-D `a` included.
+ */
+public fun shuffle<T>(
+    mut rng: random.Rng,
+    a: NdArray<T>,
+    axis: i64,
+): Result<NdArray<T>, ArrayError> {
+    let length = axis_length(a, axis)?;
+    take(a, trusted([length], fisher_yates(mut rng, length, length)), axis)
+}
+
+/**
+ * Slices of `a` along `axis`, picked at random, as NumPy's `choice(a, shape,
+ * replace, axis=axis)` picks them: the result's shape is `a`'s axes before
+ * `axis`, then `shape`, then `a`'s axes after it. With `replace`, each pick is
+ * any slice, all equally likely; without it, the picks are all different,
+ * every ordered set of them equally likely.
+ *
+ * Errors, before anything is drawn: `AxisOutOfRange` as `shuffle`;
+ * `NegativeDimension` and `ShapeTooLarge` for `shape`, as `full`;
+ * `BadDistribution` when, without `replace`, there are more picks than
+ * slices, or, with it, picks are asked of an empty axis.
+ */
+public fun choice<T>(
+    mut rng: random.Rng,
+    a: NdArray<T>,
+    shape: i64[],
+    axis: i64,
+    replace: bool,
+): Result<NdArray<T>, ArrayError> {
+    let length = axis_length(a, axis)?;
+    let count = check_shape(shape)?;
+    if !replace && count > length {
+        return Err(
+            ArrayError.BadDistribution("can't choose {count} of {length} without replacement"),
+        );
+    }
+    if replace && count > 0 && length == 0 {
+        return Err(ArrayError.BadDistribution("can't choose from an axis of length 0"));
+    }
+    let picks = if replace {
+        let mut drawn = [0; count];
+        for i in 0..count {
+            drawn[i] = rng.below(length);
+        }
+        drawn
+    } else {
+        fisher_yates(mut rng, length, count)
+    };
+    take(a, trusted(shape, picks), axis)
+}
+
+// The length of `a` along `axis`, or `AxisOutOfRange`.
+fun axis_length<T>(a: NdArray<T>, axis: i64): Result<i64, ArrayError> {
+    match normalize_axis(axis, a.ndim()) {
+        .Some(k) => Ok(a.shape()[k]),
+        .None => Err(ArrayError.AxisOutOfRange(axis, a.shape())),
+    }
+}
+
+// The first `k` places of a random order of `0..n`, by the first `k` steps of
+// Fisher–Yates: place `i` swaps with one of the places from `i` on, so each
+// ordered set of `k` is equally likely, for `k` draws.
+fun fisher_yates(mut rng: random.Rng, n: i64, k: i64): i64[] {
+    let mut order: i64[] = range(0, n).collect();
+    for i in 0..k {
+        let j = i + rng.below(n - i);
+        let held = order[i];
+        order[i] = order[j];
+        order[j] = held;
+    }
+    order.iter().take(k).collect()
 }
 
 // Any `i64` from `rng`, drawn again until it's in `low..high`.
