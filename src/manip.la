@@ -1,13 +1,94 @@
 /**
- * Giving an array a new shape that holds the same values in the same
- * row-major order: any shape of the same size, flat, with length-1 axes taken
- * out, or with one put in.
+ * Giving an array a new shape: one that holds the same values in the same
+ * row-major order (any shape of the same size, flat, with length-1 axes
+ * taken out, or with one put in), or its axes reordered, which moves values.
  *
- * Doesn't reorder values: transposing and joining arrays live elsewhere.
+ * Doesn't join arrays: that lives elsewhere.
  */
 
 import array { NdArray, check_shape, trusted };
 import error { ArrayError };
+
+/**
+ * Reorders `a`'s axes: axis `i` of the result is axis `axes[i]` of `a`, a
+ * negative one counting from the end. So `permute_dims(a, [1, 0])` of a
+ * matrix is its transpose. The values are copied into their new places.
+ *
+ * Errors: `WrongAxisCount` when `axes` doesn't have one entry per axis of
+ * `a`; `AxisOutOfRange` holding the first entry that isn't one of `a`'s
+ * axes; `RepeatedAxis` when two entries name one axis.
+ */
+public fun permute_dims<T>(a: NdArray<T>, axes: i64[]): Result<NdArray<T>, ArrayError> {
+    let shape = a.shape();
+    if axes.len != shape.len {
+        return Err(ArrayError.WrongAxisCount(axes, shape));
+    }
+    let mut order: i64[] = [];
+    let mut seen = [false; shape.len];
+    for axis of axes {
+        let at = match normalize_axis(axis, shape.len) {
+            .Some(at) => at,
+            .None => {
+                return Err(ArrayError.AxisOutOfRange(axis, shape));
+            }
+        };
+        if seen[at] {
+            return Err(ArrayError.RepeatedAxis(axes, shape));
+        }
+        seen[at] = true;
+        order.push(at);
+    }
+    // a's row-major strides: how far apart in its values neighbours along
+    // each axis are.
+    let mut strides = [1; shape.len];
+    for i in 0..shape.len - 1 {
+        let axis = shape.len - 2 - i;
+        strides[axis] = strides[axis + 1] * shape[axis + 1];
+    }
+    let new_shape: i64[] = order.map(fun(at) = shape[at]);
+    let steps: i64[] = order.map(fun(at) = strides[at]);
+    let values = a.values();
+    let mut moved: T[] = [];
+    if values.len > 0 {
+        // An odometer over the result's index, last axis fastest, keeping the
+        // offset in `a` of the value at that index.
+        let mut index = [0; shape.len];
+        let mut offset = 0;
+        for _ in 0..values.len {
+            moved.push(values[offset]);
+            let mut axis = shape.len - 1;
+            while axis >= 0 {
+                index[axis] = index[axis] + 1;
+                offset = offset + steps[axis];
+                if index[axis] < new_shape[axis] {
+                    break;
+                }
+                offset = offset - index[axis] * steps[axis];
+                index[axis] = 0;
+                axis = axis - 1;
+            }
+        }
+    }
+    Ok(trusted(new_shape, moved))
+}
+
+/**
+ * Swaps the last two axes of `a`, transposing a matrix, or each matrix of a
+ * stack of them.
+ *
+ * Errors: `TooFewAxes` when `a` has fewer than 2 axes: a 1-D array is not a
+ * matrix.
+ */
+public fun matrix_transpose<T>(a: NdArray<T>): Result<NdArray<T>, ArrayError> {
+    let n = a.ndim();
+    if n < 2 {
+        return Err(ArrayError.TooFewAxes(2, a.shape()));
+    }
+    let mut axes: i64[] = range(0, n).collect();
+    axes[n - 2] = n - 1;
+    axes[n - 1] = n - 2;
+    permute_dims(a, axes)
+}
 
 /**
  * Gives `a`'s values the shape `shape`. One entry may be `-1`, which becomes

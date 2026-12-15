@@ -68,6 +68,16 @@ public enum ArrayError {
      * one. Holds the reduction's name.
      */
     EmptyArray(string),
+    /**
+     * A list of axes, as `permute_dims` takes, didn't have one entry per
+     * axis. Holds the axes and the shape.
+     */
+    WrongAxisCount(i64[], i64[]),
+    /**
+     * An array had fewer axes than an operation needs, such as a matrix's 2.
+     * Holds the number needed and the shape.
+     */
+    TooFewAxes(i64, i64[]),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -89,6 +99,8 @@ impl Display for ArrayError {
         .Overflow(index) => "arithmetic overflowed at index {index.debug()}",
         .DivisionByZero(index) => "division by zero at index {index.debug()}",
         .EmptyArray(name) => "can't take the {name} of an empty array",
+        .WrongAxisCount(axes, shape) => "axes {axes.debug()} must name each axis of shape {shape.debug()} once",
+        .TooFewAxes(needed, shape) => "shape {shape.debug()} has fewer than {needed} axes",
     };
 }
 
