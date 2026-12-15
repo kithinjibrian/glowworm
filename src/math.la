@@ -1,0 +1,24 @@
+/**
+ * Square roots, exponentials, logarithms and rounding of float arrays, value
+ * by value. None can fail: outside a function's domain a value gives NaN or
+ * infinity, as IEEE 754 says.
+ */
+
+import array { NdArray };
+import elementwise { map };
+import scalar { Float };
+
+/** The square root of each value of `a`; NaN for a negative. */
+public fun sqrt<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.sqrt());
+
+/** e raised to each value of `a`; infinity where that is too large to hold. */
+public fun exp<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.exp());
+
+/** The natural logarithm of each value of `a`; `-inf` for zero, NaN for a negative. */
+public fun log<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.log());
+
+/** Each value of `a` rounded down to a whole number, keeping the sign of zero. */
+public fun floor<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.floor());
+
+/** Each value of `a` rounded up to a whole number, so `-0.5` gives `-0.0`. */
+public fun ceil<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.ceil());

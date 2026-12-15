@@ -1,0 +1,86 @@
+/** Tests for square roots, exponentials, logarithms and rounding of float arrays. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// A 1-D array of `values`.
+fun of(values: f64[]): gw.NdArray<f64> = made(gw.from([values.len], values));
+
+// How `a` prints: NaN can't be compared with assert_eq.
+fun shown(a: gw.NdArray<f64>): string = "{a}";
+
+// The values of a 1-D array, each printed, so NaN and -0.0 can be compared.
+fun values_of(a: gw.NdArray<f64>): string[] {
+    let mut values: string[] = [];
+    for i in 0..a.size() {
+        values.push("{made(a.get([i]))}");
+    }
+    values
+}
+
+@test
+fun each_function_on_ordinary_values() {
+    let x = of([4.0, 2.0, 1000.0, 2.5]);
+    assert_eq(values_of(gw.sqrt(x)), [
+        "2.0",
+        "1.4142135623730951",
+        "31.622776601683793",
+        "1.5811388300841898",
+    ]);
+    assert_eq(values_of(gw.exp(of([4.0, 2.0, -1.0, 2.5]))), [
+        "54.598150033144236",
+        "7.38905609893065",
+        "0.36787944117144233",
+        "12.182493960703473",
+    ]);
+    assert_eq(values_of(gw.log(x)), [
+        "1.3862943611198906",
+        "0.6931471805599453",
+        "6.907755278982137",
+        "0.9162907318741551",
+    ]);
+    assert_eq(values_of(gw.floor(of([2.5, -1.5, 3.0]))), ["2.0", "-2.0", "3.0"]);
+    assert_eq(values_of(gw.ceil(of([2.5, -1.5, 3.0]))), ["3.0", "-1.0", "3.0"]);
+}
+
+@test
+fun values_outside_the_domain_follow_ieee_754() {
+    let inf = 1.0 / 0.0;
+    assert_eq(values_of(gw.sqrt(of([-1.0, -0.0, inf, -inf]))), ["NaN", "-0.0", "inf", "NaN"]);
+    assert_eq(values_of(gw.log(of([0.0, -0.0, -1.0, inf]))), ["-inf", "-inf", "NaN", "inf"]);
+    assert_eq(values_of(gw.exp(of([1000.0, -inf, 0.0, -0.0]))), ["inf", "0.0", "1.0", "1.0"]);
+}
+
+@test
+fun floor_and_ceil_keep_infinities_and_the_sign_of_zero() {
+    let inf = 1.0 / 0.0;
+    let x = of([-0.5, 0.5, -0.0, inf, -inf]);
+    assert_eq(values_of(gw.floor(x)), ["-1.0", "0.0", "-0.0", "inf", "-inf"]);
+    assert_eq(values_of(gw.ceil(x)), ["-0.0", "1.0", "-0.0", "inf", "-inf"]);
+}
+
+@test
+fun nan_gives_nan_from_each() {
+    let x = of([0.0 / 0.0]);
+    assert_eq(values_of(gw.sqrt(x)), ["NaN"]);
+    assert_eq(values_of(gw.exp(x)), ["NaN"]);
+    assert_eq(values_of(gw.log(x)), ["NaN"]);
+    assert_eq(values_of(gw.floor(x)), ["NaN"]);
+    assert_eq(values_of(gw.ceil(x)), ["NaN"]);
+}
+
+@test
+fun shapes_are_kept() {
+    let m = made(gw.from([2, 2], [1.0, 4.0, 9.0, 16.0]));
+    assert_eq(shown(gw.sqrt(m)), "array([[1.0, 2.0],\n       [3.0, 4.0]])");
+    let none: i64[] = [];
+    assert_eq(shown(gw.floor(made(gw.from(none, [2.7])))), "array(2.0)");
+    let e = made(gw.zeros<f64>([0, 3]));
+    assert_eq(gw.exp(e).shape(), [0, 3]);
+    assert_eq(gw.log(e).shape(), [0, 3]);
+    assert_eq(gw.ceil(e).shape(), [0, 3]);
+}

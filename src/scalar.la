@@ -1,10 +1,12 @@
 /**
  * What glowworm needs from an element type beyond holding it: a zero, a one,
  * and arithmetic that says when a result doesn't fit; and which types are
- * floats.
+ * floats, with the functions every float has.
  *
  * Doesn't do the arithmetic on arrays: that is `arith`'s.
  */
+
+import std.math;
 
 /**
  * An element type with a zero and a one, which `zeros` and `ones` fill with,
@@ -54,12 +56,31 @@ impl Scalar for f64 {
 }
 
 /**
- * A floating-point element type: the types `divide` accepts. Implemented for
- * `f64`.
+ * A floating-point element type: the types `divide`, the float operators and
+ * the float functions accept, and what those functions need from each value.
+ * Each method follows IEEE 754: outside its domain it gives NaN or infinity.
+ * Implemented for `f64`.
  */
-public interface Float {}
+public interface Float {
+    /** The square root; NaN for a negative, and `-0.0` for `-0.0`. */
+    fun sqrt(self): Self;
+    /** e raised to `self`; infinity when that is too large to hold. */
+    fun exp(self): Self;
+    /** The natural logarithm; `-inf` for zero and NaN for a negative. */
+    fun log(self): Self;
+    /** The largest whole number not above `self`, keeping the sign of zero. */
+    fun floor(self): Self;
+    /** The smallest whole number not below `self`, keeping the sign of zero. */
+    fun ceil(self): Self;
+}
 
-impl Float for f64 {}
+impl Float for f64 {
+    fun sqrt(self): f64 = math.sqrt(self);
+    fun exp(self): f64 = math.exp(self);
+    fun log(self): f64 = math.ln(self);
+    fun floor(self): f64 = math.floor(self);
+    fun ceil(self): f64 = math.ceil(self);
+}
 
 /**
  * An integer element type: the types `floor_divide` accepts. Implemented for
