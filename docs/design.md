@@ -77,6 +77,8 @@ Reductions (`sum`, `prod`, `min`, `max`, `mean`, `argmin`, `argmax`, `all`, `any
 
 A **whole-array reduction takes the standard's name and gives a plain value**, not a 0-D array: `sum(a)` is a number. Lugha has no default arguments, so one function can't take an axis or not; **along an axis, the name gains `_axis`**: `sum_axis(a, axis, keep)`, as Rust ndarray names them. Floats are summed by NumPy's own pairwise method, so a float `sum` is NumPy's to the last bit. An integer `sum` or `prod` fails where its running total, in row-major order, stops fitting, even if a later value would bring it back: catching only totals that truly don't fit would need wider integers. `argmin` and `argmax` of a whole array give a row-major position, as the standard does.
 
+**Along an axis** a reduction takes one axis, negative counting from the end, and a `keep` flag that leaves the axis as length 1 so the result broadcasts back; several axes are reduced one after another. Each lane, the values along the axis with the other indexes fixed, is reduced by the whole-array rules, floats summed pairwise lane by lane: NumPy's result exactly along the last axis, and at least as accurate along the others, where NumPy's order depends on memory layout. An axis of length 0 is an error for `min`, `max`, `argmin`, `argmax` and `mean` even when the result would have no values, as NumPy decides. `argmin_axis` and `argmax_axis` give positions along the axis.
+
 ## Printing
 
 An array prints as NumPy does, so it reads the same to someone coming from there: values nested by axis inside `array(…)`, aligned to a common width, as in

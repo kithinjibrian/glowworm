@@ -1,0 +1,146 @@
+/** Tests for reducing an array along one axis. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// How `a` prints.
+fun shown<T: Display>(a: gw.NdArray<T>): string = "{a}";
+
+// [[3, 1, 4], [1, 5, 9]].
+fun digits(): gw.NdArray<i64> = made(gw.from([2, 3], [3, 1, 4, 1, 5, 9]));
+
+// [[1.0, 2.0], [3.0, 6.0]].
+fun quarters(): gw.NdArray<f64> = made(gw.from([2, 2], [1.0, 2.0, 3.0, 6.0]));
+
+// [[true, false], [true, true]].
+fun flags(): gw.NdArray<bool> = made(gw.from([2, 2], [true, false, true, true]));
+
+@test
+fun each_reduction_along_axis_0() {
+    let m = digits();
+    assert_eq(shown(made(gw.sum_axis(m, 0, false))), "array([ 4,  6, 13])");
+    assert_eq(shown(made(gw.prod_axis(m, 0, false))), "array([ 3,  5, 36])");
+    assert_eq(shown(made(gw.min_axis(m, 0, false))), "array([1, 1, 4])");
+    assert_eq(shown(made(gw.max_axis(m, 0, false))), "array([3, 5, 9])");
+    assert_eq(shown(made(gw.argmin_axis(m, 0, false))), "array([1, 0, 0])");
+    assert_eq(shown(made(gw.argmax_axis(m, 0, false))), "array([0, 1, 1])");
+    assert_eq(shown(made(gw.mean_axis(quarters(), 0, false))), "array([2.0, 4.0])");
+    assert_eq(shown(made(gw.all_axis(flags(), 0, false))), "array([ true, false])");
+    assert_eq(shown(made(gw.any_axis(flags(), 0, false))), "array([true, true])");
+}
+
+@test
+fun each_reduction_along_axis_1() {
+    let m = digits();
+    assert_eq(shown(made(gw.sum_axis(m, 1, false))), "array([ 8, 15])");
+    assert_eq(shown(made(gw.prod_axis(m, 1, false))), "array([12, 45])");
+    assert_eq(shown(made(gw.min_axis(m, 1, false))), "array([1, 1])");
+    assert_eq(shown(made(gw.max_axis(m, 1, false))), "array([4, 9])");
+    assert_eq(shown(made(gw.argmin_axis(m, 1, false))), "array([1, 0])");
+    assert_eq(shown(made(gw.argmax_axis(m, 1, false))), "array([2, 2])");
+    assert_eq(shown(made(gw.mean_axis(quarters(), 1, false))), "array([1.5, 4.5])");
+    assert_eq(shown(made(gw.all_axis(flags(), 1, false))), "array([false,  true])");
+    assert_eq(shown(made(gw.any_axis(flags(), 1, false))), "array([true, true])");
+}
+
+@test
+fun keep_leaves_the_axis_as_length_1_and_broadcasts_back() {
+    let m = digits();
+    assert_eq(shown(made(gw.sum_axis(m, 1, true))), "array([[ 8],\n       [15]])");
+    assert_eq(made(gw.argmax_axis(m, 0, true)).shape(), [1, 3]);
+    let x = made(gw.from([2, 2], [1.0, 3.0, 2.0, 6.0]));
+    let centred = made(gw.subtract(x, made(gw.mean_axis(x, 1, true))));
+    assert_eq(shown(centred), "array([[-1.0,  1.0],\n       [-2.0,  2.0]])");
+}
+
+@test
+fun a_negative_axis_counts_from_the_end_and_3d_works() {
+    let a = made(gw.arange(0, 24, 1));
+    let cube = made(gw.reshape(a, [2, 3, 4]));
+    assert_eq(
+        shown(made(gw.sum_axis(cube, 1, false))),
+        "array([[12, 15, 18, 21],\n       [48, 51, 54, 57]])",
+    );
+    assert_eq(
+        shown(made(gw.max_axis(cube, -1, false))),
+        "array([[ 3,  7, 11],\n       [15, 19, 23]])",
+    );
+    assert_eq(made(gw.sum_axis(cube, -2, true)).shape(), [2, 1, 4]);
+}
+
+@test
+fun an_axis_out_of_range_is_refused() {
+    let m = digits();
+    assert_eq(error_of(gw.sum_axis(m, 2, false)), Some(gw.ArrayError.AxisOutOfRange(2, [2, 3])));
+    assert_eq(error_of(gw.max_axis(m, -3, false)), Some(gw.ArrayError.AxisOutOfRange(-3, [2, 3])));
+    let none: i64[] = [];
+    let z = made(gw.from(none, [5]));
+    assert_eq(error_of(gw.sum_axis(z, 0, false)), Some(gw.ArrayError.AxisOutOfRange(0, none)));
+}
+
+@test
+fun an_empty_axis_gives_the_value_that_changes_nothing_or_an_error() {
+    let e = made(gw.zeros<i64>([0, 3]));
+    assert_eq(shown(made(gw.sum_axis(e, 0, false))), "array([0, 0, 0])");
+    assert_eq(shown(made(gw.prod_axis(e, 0, false))), "array([1, 1, 1])");
+    let no_flags = made(gw.full([0, 2], true));
+    assert_eq(shown(made(gw.all_axis(no_flags, 0, false))), "array([true, true])");
+    assert_eq(shown(made(gw.any_axis(no_flags, 0, false))), "array([false, false])");
+    assert_eq(error_of(gw.min_axis(e, 0, false)), Some(gw.ArrayError.EmptyArray("min")));
+    assert_eq(error_of(gw.max_axis(e, 0, false)), Some(gw.ArrayError.EmptyArray("max")));
+    assert_eq(error_of(gw.argmin_axis(e, 0, false)), Some(gw.ArrayError.EmptyArray("argmin")));
+    assert_eq(error_of(gw.argmax_axis(e, 0, false)), Some(gw.ArrayError.EmptyArray("argmax")));
+    let ef = made(gw.zeros<f64>([0, 3]));
+    assert_eq(error_of(gw.mean_axis(ef, 0, false)), Some(gw.ArrayError.EmptyArray("mean")));
+    let square = made(gw.zeros<i64>([0, 0]));
+    assert_eq(error_of(gw.max_axis(square, 0, false)), Some(gw.ArrayError.EmptyArray("max")));
+    // Along the other axis there are no lanes, so nothing to refuse.
+    assert_eq(made(gw.max_axis(e, 1, false)).shape(), [0]);
+    assert_eq(made(gw.argmin_axis(e, 1, true)).shape(), [0, 1]);
+    assert_eq(made(gw.mean_axis(ef, 1, false)).shape(), [0]);
+}
+
+@test
+fun an_overflow_names_its_index_in_the_array() {
+    let big = made(gw.from([2, 3], [1, 2, 3, 4, i64.MAX, 1]));
+    assert_eq(error_of(gw.sum_axis(big, 1, false)), Some(gw.ArrayError.Overflow([1, 1])));
+    assert_eq(error_of(gw.prod_axis(big, 1, false)), Some(gw.ArrayError.Overflow([1, 1])));
+    assert_eq(error_of(gw.sum_axis(big, 0, false)), Some(gw.ArrayError.Overflow([1, 1])));
+}
+
+@test
+fun nan_and_ties_stay_in_their_lane() {
+    let nan = 0.0 / 0.0;
+    let x = made(gw.from([2, 3], [1.0, nan, 2.0, 7.0, 7.0, 3.0]));
+    assert_eq(shown(made(gw.max_axis(x, 1, false))), "array([NaN, 7.0])");
+    assert_eq(shown(made(gw.argmax_axis(x, 1, false))), "array([1, 0])");
+}
+
+@test
+fun a_float_sum_along_the_last_axis_is_numpys() {
+    let values: f64[] = range(0, 900).map(
+        fun(i) = (i * 7919 % 1000 - 500).round<f64>() / 997.0,
+    ).collect();
+    let rows = made(gw.from([3, 300], values));
+    let sums = made(gw.sum_axis(rows, 1, false));
+    assert_eq(made(sums.get([0])), 0.15045135406218602);
+    assert_eq(made(sums.get([1])), 0.1504513540621868);
+    assert_eq(made(sums.get([2])), -0.8525576730190559);
+}
+
+@test
+fun an_axis_of_length_1_gives_the_values_themselves() {
+    let col = made(gw.from([3, 1], [4, -2, 7]));
+    assert_eq(shown(made(gw.sum_axis(col, 1, false))), "array([ 4, -2,  7])");
+    assert_eq(shown(made(gw.argmin_axis(col, 1, false))), "array([0, 0, 0])");
+}

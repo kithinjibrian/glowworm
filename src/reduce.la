@@ -3,7 +3,8 @@
  * and mean, where its smallest and largest are, and whether all or any of a
  * `bool` array hold. Each gives a plain value.
  *
- * Doesn't reduce along one axis.
+ * Doesn't reduce along one axis: `reduce_axis` does, with the helpers here,
+ * which work on a list of values.
  */
 
 import array { NdArray };
@@ -31,21 +32,10 @@ public fun sum<T: Scalar>(a: NdArray<T>): Result<T, ArrayError> = match T.add_up
  * Errors: `Overflow` holding the index where the running product stopped
  * fitting the type.
  */
-public fun prod<T: Scalar>(a: NdArray<T>): Result<T, ArrayError> {
-    let values = a.values();
-    let mut product = T.one();
-    for i in 0..values.len {
-        match product.checked_mul(values[i]) {
-            .Some(next) => {
-                product = next;
-            }
-            .None => {
-                return Err(ArrayError.Overflow(index_of(i, a.shape())));
-            }
-        }
-    }
-    Ok(product)
-}
+public fun prod<T: Scalar>(a: NdArray<T>): Result<T, ArrayError> = match product_of(a.values()) {
+    .Ok(product) => Ok(product),
+    .Err(position) => Err(ArrayError.Overflow(index_of(position, a.shape()))),
+};
 
 /**
  * The smallest value of `a`. NaN when any value is NaN; of equal values, the
@@ -53,10 +43,8 @@ public fun prod<T: Scalar>(a: NdArray<T>): Result<T, ArrayError> {
  *
  * Errors: `EmptyArray` when `a` has no values.
  */
-public fun min<T: Num>(a: NdArray<T>): Result<T, ArrayError> = fold(
-    a,
-    "min",
-    fun(x, y) = smaller(x, y),
+public fun min<T: Num>(a: NdArray<T>): Result<T, ArrayError> = Ok(
+    fold(non_empty(a, "min")?, fun(x, y) = smaller(x, y)),
 );
 
 /**
@@ -65,10 +53,8 @@ public fun min<T: Num>(a: NdArray<T>): Result<T, ArrayError> = fold(
  *
  * Errors: `EmptyArray` when `a` has no values.
  */
-public fun max<T: Num>(a: NdArray<T>): Result<T, ArrayError> = fold(
-    a,
-    "max",
-    fun(x, y) = larger(x, y),
+public fun max<T: Num>(a: NdArray<T>): Result<T, ArrayError> = Ok(
+    fold(non_empty(a, "max")?, fun(x, y) = larger(x, y)),
 );
 
 /**
@@ -77,10 +63,8 @@ public fun max<T: Num>(a: NdArray<T>): Result<T, ArrayError> = fold(
  *
  * Errors: `EmptyArray` when `a` has no values.
  */
-public fun argmin<T: Num>(a: NdArray<T>): Result<i64, ArrayError> = first_best(
-    a,
-    "argmin",
-    fun(x, y) = x < y,
+public fun argmin<T: Num>(a: NdArray<T>): Result<i64, ArrayError> = Ok(
+    first_best(non_empty(a, "argmin")?, fun(x, y) = x < y),
 );
 
 /**
@@ -89,10 +73,8 @@ public fun argmin<T: Num>(a: NdArray<T>): Result<i64, ArrayError> = first_best(
  *
  * Errors: `EmptyArray` when `a` has no values.
  */
-public fun argmax<T: Num>(a: NdArray<T>): Result<i64, ArrayError> = first_best(
-    a,
-    "argmax",
-    fun(x, y) = x > y,
+public fun argmax<T: Num>(a: NdArray<T>): Result<i64, ArrayError> = Ok(
+    first_best(non_empty(a, "argmax")?, fun(x, y) = x > y),
 );
 
 /**
@@ -109,8 +91,37 @@ public fun mean<T: Float + Scalar + Num>(a: NdArray<T>): Result<T, ArrayError> {
 }
 
 /** Says whether every value of `a` is true; true for an empty array. */
-public fun all(a: NdArray<bool>): bool {
-    for x of a.values() {
+public fun all(a: NdArray<bool>): bool = all_of(a.values());
+
+/** Says whether any value of `a` is true; false for an empty array. */
+public fun any(a: NdArray<bool>): bool = any_of(a.values());
+
+// The values of `a`, or `EmptyArray` naming the reduction when it has none.
+fun non_empty<T>(a: NdArray<T>, name: string): Result<T[], ArrayError> = if a.size() == 0 {
+    Err(ArrayError.EmptyArray(name))
+} else {
+    Ok(a.values())
+};
+
+// The product of `values` in order, or the position where it stopped fitting.
+fun product_of<T: Scalar>(values: T[]): Result<T, i64> {
+    let mut product = T.one();
+    for i in 0..values.len {
+        match product.checked_mul(values[i]) {
+            .Some(next) => {
+                product = next;
+            }
+            .None => {
+                return Err(i);
+            }
+        }
+    }
+    Ok(product)
+}
+
+// Whether every one of `values` is true.
+fun all_of(values: bool[]): bool {
+    for x of values {
         if !x {
             return false;
         }
@@ -118,9 +129,9 @@ public fun all(a: NdArray<bool>): bool {
     true
 }
 
-/** Says whether any value of `a` is true; false for an empty array. */
-public fun any(a: NdArray<bool>): bool {
-    for x of a.values() {
+// Whether any of `values` is true.
+fun any_of(values: bool[]): bool {
+    for x of values {
         if x {
             return true;
         }
@@ -128,40 +139,28 @@ public fun any(a: NdArray<bool>): bool {
     false
 }
 
-// The values of `a` combined from the left with `pick`; `name` names the
-// reduction when there are none.
-fun fold<T>(a: NdArray<T>, name: string, pick: fun(T, T): T): Result<T, ArrayError> {
-    let values = a.values();
-    if values.len == 0 {
-        return Err(ArrayError.EmptyArray(name));
-    }
+// `values`, which aren't empty, combined from the left with `pick`.
+fun fold<T>(values: T[], pick: fun(T, T): T): T {
     let mut best = values[0];
     for i in 1..values.len {
         best = pick(best, values[i]);
     }
-    Ok(best)
+    best
 }
 
-// The first position whose value beats every earlier one by `beats`. A NaN
-// wins at once: it doesn't equal itself, and nothing beats it after.
-fun first_best<T: Num>(
-    a: NdArray<T>,
-    name: string,
-    beats: fun(T, T): bool,
-): Result<i64, ArrayError> {
-    let values = a.values();
-    if values.len == 0 {
-        return Err(ArrayError.EmptyArray(name));
-    }
+// The first position whose value beats every earlier one by `beats`, of
+// `values`, which aren't empty. A NaN wins at once: it doesn't equal itself,
+// and nothing beats it after.
+fun first_best<T: Num>(values: T[], beats: fun(T, T): bool): i64 {
     let mut best = 0;
     for i in 0..values.len {
         let x = values[i];
         if x != x {
-            return Ok(i);
+            return i;
         }
         if beats(x, values[best]) {
             best = i;
         }
     }
-    Ok(best)
+    best
 }

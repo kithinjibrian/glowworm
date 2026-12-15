@@ -1,0 +1,227 @@
+/**
+ * Reducing an array along one axis: each lane, the values along the axis with
+ * the other indexes fixed, reduced as the whole-array reductions reduce an
+ * array. The axis is removed from the shape, or kept with length 1.
+ *
+ * Doesn't reduce over several axes at once: reduce one after another.
+ */
+
+import array { NdArray, trusted };
+import arith { index_of };
+import compare { larger, smaller };
+import error { ArrayError };
+import manip { normalize_axis };
+import reduce { all_of, any_of, first_best, fold, product_of };
+import scalar { Float, Scalar };
+
+/**
+ * Adds up each lane of `a` along `axis`, floats in pairs; 0 along an empty
+ * axis. With `keep`, the axis stays with length 1.
+ *
+ * Errors: `AxisOutOfRange` when `axis` isn't one of `a`'s, counting back
+ * from -1; `Overflow` holding the index in `a` where a lane's running total
+ * stopped fitting, the first lane in the result's row-major order.
+ */
+public fun sum_axis<T: Scalar>(
+    a: NdArray<T>,
+    axis: i64,
+    keep: bool,
+): Result<NdArray<T>, ArrayError> = each_checked(
+    lanes(a, axis, keep)?,
+    a.shape(),
+    fun(values) = T.add_up(values),
+);
+
+/** Multiplies each lane of `a` along `axis`; 1 along an empty axis. Errors: as `sum_axis`. */
+public fun prod_axis<T: Scalar>(
+    a: NdArray<T>,
+    axis: i64,
+    keep: bool,
+): Result<NdArray<T>, ArrayError> = each_checked(
+    lanes(a, axis, keep)?,
+    a.shape(),
+    fun(values) = product_of(values),
+);
+
+/**
+ * The smallest value of each lane of `a` along `axis`, as `min` takes it.
+ *
+ * Errors: `AxisOutOfRange` as `sum_axis`; `EmptyArray("min")` when the axis
+ * has length 0.
+ */
+public fun min_axis<T: Num>(
+    a: NdArray<T>,
+    axis: i64,
+    keep: bool,
+): Result<NdArray<T>, ArrayError> = Ok(
+    each(
+        non_empty(lanes(a, axis, keep)?, "min")?,
+        fun(values) = fold(values, fun(x, y) = smaller(x, y)),
+    ),
+);
+
+/** The largest value of each lane, as `max` takes it. Errors: as `min_axis`, naming `max`. */
+public fun max_axis<T: Num>(
+    a: NdArray<T>,
+    axis: i64,
+    keep: bool,
+): Result<NdArray<T>, ArrayError> = Ok(
+    each(
+        non_empty(lanes(a, axis, keep)?, "max")?,
+        fun(values) = fold(values, fun(x, y) = larger(x, y)),
+    ),
+);
+
+/**
+ * Where the smallest value of each lane is, counted along `axis`, as `argmin`
+ * finds it. Errors: as `min_axis`, naming `argmin`.
+ */
+public fun argmin_axis<T: Num>(
+    a: NdArray<T>,
+    axis: i64,
+    keep: bool,
+): Result<NdArray<i64>, ArrayError> = Ok(
+    each(
+        non_empty(lanes(a, axis, keep)?, "argmin")?,
+        fun(values) = first_best(values, fun(x, y) = x < y),
+    ),
+);
+
+/** Where the largest value of each lane is, counted along `axis`. Errors: as `min_axis`, naming `argmax`. */
+public fun argmax_axis<T: Num>(
+    a: NdArray<T>,
+    axis: i64,
+    keep: bool,
+): Result<NdArray<i64>, ArrayError> = Ok(
+    each(
+        non_empty(lanes(a, axis, keep)?, "argmax")?,
+        fun(values) = first_best(values, fun(x, y) = x > y),
+    ),
+);
+
+/**
+ * The mean of each lane of `a` along `axis`: its sum, added in pairs, over
+ * the axis's length. For floats only. Errors: as `min_axis`, naming `mean`.
+ */
+public fun mean_axis<T: Float + Scalar + Num>(
+    a: NdArray<T>,
+    axis: i64,
+    keep: bool,
+): Result<NdArray<T>, ArrayError> {
+    let split = non_empty(lanes(a, axis, keep)?, "mean")?;
+    let count = T.from_i64(split.length);
+    each_checked(split, a.shape(), fun(values) = match T.add_up(values) {
+        .Ok(total) => Ok(total / count),
+        .Err(position) => Err(position),
+    })
+}
+
+/** Says, for each lane of `a` along `axis`, whether all its values are true; true along an empty axis. Errors: `AxisOutOfRange`. */
+public fun all_axis(
+    a: NdArray<bool>,
+    axis: i64,
+    keep: bool,
+): Result<NdArray<bool>, ArrayError> = Ok(
+    each(lanes(a, axis, keep)?, fun(values) = all_of(values)),
+);
+
+/** Says, for each lane of `a` along `axis`, whether any value is true; false along an empty axis. Errors: `AxisOutOfRange`. */
+public fun any_axis(
+    a: NdArray<bool>,
+    axis: i64,
+    keep: bool,
+): Result<NdArray<bool>, ArrayError> = Ok(
+    each(lanes(a, axis, keep)?, fun(values) = any_of(values)),
+);
+
+// An array split into lanes along one axis: the result's shape, each lane's
+// values in the result's row-major order, where in `a`'s values each lane
+// starts, how far apart its values are there, and the axis's length.
+struct Lanes<T> {
+    shape: i64[],
+    lanes: T[][],
+    starts: i64[],
+    stride: i64,
+    length: i64,
+}
+
+// `a` split into lanes along `axis`, with the result's shape keeping the axis
+// as length 1 or not.
+fun lanes<T>(a: NdArray<T>, axis: i64, keep: bool): Result<Lanes<T>, ArrayError> {
+    let shape = a.shape();
+    let at = match normalize_axis(axis, shape.len) {
+        .Some(at) => at,
+        .None => {
+            return Err(ArrayError.AxisOutOfRange(axis, shape));
+        }
+    };
+    // In row-major order the axis sits between `outer` blocks of `length`
+    // steps, each step `stride` values long.
+    let length = shape[at];
+    let mut outer = 1;
+    for i in 0..at {
+        outer = outer * shape[i];
+    }
+    let mut stride = 1;
+    for i in at + 1..shape.len {
+        stride = stride * shape[i];
+    }
+    let values = a.values();
+    let mut found: T[][] = [];
+    let mut starts: i64[] = [];
+    for o in 0..outer {
+        for k in 0..stride {
+            let start = o * length * stride + k;
+            starts.push(start);
+            found.push(range(0, length).map(fun(j) = values[start + j * stride]).collect());
+        }
+    }
+    let mut kept: i64[] = [];
+    for i in 0..shape.len {
+        if i != at {
+            kept.push(shape[i]);
+        } else if keep {
+            kept.push(1);
+        }
+    }
+    Ok(Lanes { shape: kept, lanes: found, starts, stride, length })
+}
+
+// `split`, or `EmptyArray` naming the reduction when its axis has length 0:
+// there is nothing to take the max of, even when there are no lanes.
+fun non_empty<T>(
+    split: Lanes<T>,
+    name: string,
+): Result<Lanes<T>, ArrayError> = if split.length == 0 {
+    Err(ArrayError.EmptyArray(name))
+} else {
+    Ok(split)
+};
+
+// Each lane reduced by `reduce`, which can't fail.
+fun each<T, U>(split: Lanes<T>, reduce: fun(T[]): U): NdArray<U> = trusted(
+    split.shape,
+    split.lanes.map(reduce),
+);
+
+// Each lane reduced by `reduce`, which gives the position in the lane where
+// a running total stopped fitting; that becomes an `Overflow` at its index in
+// the array of `shape` the lanes came from.
+fun each_checked<T>(
+    split: Lanes<T>,
+    shape: i64[],
+    reduce: fun(T[]): Result<T, i64>,
+): Result<NdArray<T>, ArrayError> {
+    let mut results: T[] = [];
+    for i in 0..split.lanes.len {
+        match reduce(split.lanes[i]) {
+            .Ok(value) => results.push(value),
+            .Err(position) => {
+                return Err(
+                    ArrayError.Overflow(index_of(split.starts[i] + position * split.stride, shape)),
+                );
+            }
+        }
+    }
+    Ok(trusted(split.shape, results))
+}
