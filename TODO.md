@@ -3,4 +3,3 @@
 What's next, most pressing first. Each item is one PRP.
 
 - **`remainder`:** the partner of `floor_divide`, taking the sign of the divisor.
-- **Wrap long printed lines** at 75 characters, as NumPy does, with continuation lines indented under the first value.

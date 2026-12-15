@@ -2,9 +2,8 @@
  * Writes an array as text, as NumPy prints it: values nested by axis inside
  * `array(…)`, right-aligned to a common width, and shortened when large.
  * Each value's text comes from its type's `Printable`, given the values
- * printed, so floats print as NumPy prints them.
- *
- * Doesn't wrap long lines.
+ * printed, so floats print as NumPy prints them. Lines wrap at 75
+ * characters as NumPy wraps them.
  */
 
 import print { Printable };
@@ -20,6 +19,9 @@ const EDGE: i64 = 3;
 // Stands for the hidden entries of a shortened axis in the list of positions
 // to print.
 const GAP: i64 = -1;
+
+// The longest a printed line may be, as NumPy's default.
+const LINE_WIDTH: i64 = 75;
 
 // The text before the first bracket; continuation lines are indented past it.
 const OPENING: string = "array(";
@@ -46,7 +48,6 @@ fun show_array<T: Printable>(shape: i64[], values: T[]): string {
         shape,
         strides: strides_of(shape),
         shorten,
-        width: 0,
     };
     // Only the values printed are given to `show_values`, as NumPy judges a
     // shortened array's format by its edges; hidden ones get no text.
@@ -58,11 +59,24 @@ fun show_array<T: Printable>(shape: i64[], values: T[]): string {
         texts[positions[i]] = shown_texts[i];
     }
     let width = widest(layout, texts, 0, 0);
-    let body = write_axis(Layout { width, ..layout }, texts, 0, 0);
-    if shorten {
-        return "{OPENING}{body}, shape={shape.debug()})";
+    let padded = texts.map(fun(text) = " ".repeat(width - text.char_count()) + text);
+    // A wrapped line starts past `array(` and the first `[`; a line has 75
+    // characters, less one kept for the closing `)`.
+    let hanging = " ".repeat(OPENING.char_count() + 1);
+    let body = write_axis(layout, padded, 0, 0, hanging, LINE_WIDTH - 1);
+    if !shorten {
+        return "{OPENING}{body})";
     }
-    "{OPENING}{body})"
+    // The shape follows on the last line if it fits there, else on a line of
+    // its own past `array(`.
+    let text = "{OPENING}{body},";
+    let ending = "shape={shape.debug()})";
+    let lines = text.split("\n");
+    let last = lines[lines.len - 1];
+    if last.char_count() + 1 + ending.char_count() > LINE_WIDTH {
+        return text + "\n" + " ".repeat(OPENING.char_count()) + ending;
+    }
+    text + " " + ending
 }
 
 // What every step of writing needs to know about the array.
@@ -71,8 +85,6 @@ struct Layout {
     // How far apart, in the flat values, neighbours along each axis are.
     strides: i64[],
     shorten: bool,
-    // The width every value is padded to.
-    width: i64,
 }
 
 // The row-major strides of `shape`: the last axis 1, each other the product
@@ -144,30 +156,64 @@ fun widest(layout: Layout, texts: string[], axis: i64, start: i64): i64 {
 }
 
 // Writes the part of the array from `axis` on, starting at flat position
-// `start`, as one bracketed list.
-fun write_axis(layout: Layout, texts: string[], axis: i64, start: i64): string {
-    let last = axis == layout.shape.len - 1;
-    let mut items: string[] = [];
-    for position of shown(layout.shape[axis], layout.shorten) {
-        if position == GAP {
-            items.push("...");
-        } else {
-            let at = start + position * layout.strides[axis];
-            if last {
-                let text = texts[at];
-                items.push(" ".repeat(layout.width - text.char_count()) + text);
+// `start`, as one bracketed list, as NumPy's `_formatArray` does: `hanging`
+// is the indent a wrapped line starts with, and `width` the room a line has,
+// each deeper axis indenting one more and keeping one more for its `]`.
+fun write_axis(
+    layout: Layout,
+    texts: string[],
+    axis: i64,
+    start: i64,
+    hanging: string,
+    width: i64,
+): string {
+    let positions = shown(layout.shape[axis], layout.shorten);
+    let mut s = "";
+    if axis == layout.shape.len - 1 {
+        // Each value must leave room after it for its `,` or `]`.
+        let room = width - 1;
+        let mut line = hanging;
+        for i in 0..positions.len {
+            let word = if positions[i] == GAP {
+                "..."
             } else {
-                items.push(write_axis(layout, texts, axis + 1, at));
+                texts[start + positions[i] * layout.strides[axis]]
+            };
+            // A line ends before a value that would pass the room, unless it
+            // holds only its indent, when wrapping wouldn't help.
+            if line.char_count() + word.char_count() > room && line.char_count() > hanging.char_count() {
+                s = s + line.trim_end() + "\n";
+                line = hanging;
+            }
+            line = line + word;
+            if i < positions.len - 1 {
+                line = line + ", ";
+            }
+        }
+        s = s + line;
+    } else {
+        // Sub-arrays go on lines of their own, with a blank line for every
+        // axis below the last two.
+        let between = "," + "\n".repeat(layout.shape.len - axis - 1);
+        for i in 0..positions.len {
+            let nested = if positions[i] == GAP {
+                "..."
+            } else {
+                write_axis(
+                    layout,
+                    texts,
+                    axis + 1,
+                    start + positions[i] * layout.strides[axis],
+                    hanging + " ",
+                    width - 1,
+                )
+            };
+            s = s + hanging + nested;
+            if i < positions.len - 1 {
+                s = s + between;
             }
         }
     }
-    if last {
-        return "[" + items.join(", ") + "]";
-    }
-    // Sub-arrays go on lines of their own, with a blank line for every axis
-    // below the last two, indented past `array(` and the brackets open so far.
-    let between = ",\n" + "\n".repeat(layout.shape.len - axis - 2) + " ".repeat(
-        OPENING.len + axis + 1,
-    );
-    "[" + items.join(between) + "]"
+    // The first indent stands where the opening brackets are.
+    "[" + s.slice(hanging.len, s.len) + "]"
 }
