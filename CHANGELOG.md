@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **`floor_divide` and `remainder` take floats,** with NumPy's results to the last bit, infinities and signed zeros included; a float divisor of zero gives infinity or NaN, not an error. Integers are unchanged. **The `Integer` interface is now `FloorDivisible`:** a type of your own that had `impl gw.Integer for T {}` needs `impl gw.FloorDivisible for T {}` instead.
 - **More float functions:** `round` (halves to even), `trunc`, `log10`, `sin`, `cos`, `tan` and `atan` on float arrays; `pow` and `atan2`, which broadcast two arrays; and `abs`, for integers and floats, refusing `i64.MIN` with `Overflow`. Results match NumPy's, NaN, infinity and signed zeros included.
 - **`broadcast_to`, `reshape` and `flatten` share values too:** a broadcast repeats the original's values without copying them, and a reshape or flatten of a slice or transpose shares its values whenever they can be read in the new order, as NumPy decides, and copies them otherwise. Results are as before.
 - **Slices and transposes no longer copy:** `slice`, `permute_dims`, `matrix_transpose`, `expand_dims` and `squeeze` give arrays that share the original's values, so making one costs only its shape. Results are as before, and a write to either array still never reaches the other: the one written to gets its own values first.

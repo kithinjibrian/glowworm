@@ -287,3 +287,94 @@ fun abs_of_empty_and_0d_arrays() {
     assert_eq(made(gw.abs(made(gw.zeros<i64>([0, 2])))).shape(), [0, 2]);
     assert_eq("{made(gw.abs(scalar(-2)))}", "array(2)");
 }
+
+// A 1-D float array of `values`.
+fun floats_of(values: f64[]): gw.NdArray<f64> = made(gw.from([values.len], values));
+
+// Each value of a 1-D float array, printed in full, so signed zeros, NaN and
+// the last digits can be compared.
+fun each(a: gw.NdArray<f64>): string[] {
+    let mut shown: string[] = [];
+    for i in 0..a.size() {
+        shown.push("{made(a.get([i]))}");
+    }
+    shown
+}
+
+@test
+fun float_floor_divide_and_remainder_by_sign() {
+    let a = floats_of([7.0, -7.0, 7.0, -7.0, 6.0, -6.0]);
+    let b = floats_of([2.0, 2.0, -2.0, -2.0, 3.0, 3.0]);
+    assert_eq("{made(gw.floor_divide(a, b))}", "array([ 3., -4., -4.,  3.,  2., -2.])");
+    assert_eq("{made(gw.remainder(a, b))}", "array([ 1.,  1., -1., -1.,  0.,  0.])");
+}
+
+@test
+fun float_floor_divide_keeps_the_sign_of_zero() {
+    let a = floats_of([-0.0, 0.0, -6.0, 6.0]);
+    let b = floats_of([1.0, -1.0, 3.0, -3.0]);
+    assert_eq(each(made(gw.floor_divide(a, b))), ["-0.0", "-0.0", "-2.0", "-2.0"]);
+    assert_eq(each(made(gw.remainder(a, b))), ["0.0", "-0.0", "0.0", "-0.0"]);
+}
+
+@test
+fun float_floor_divide_with_infinities() {
+    let inf = 1.0 / 0.0;
+    let a = floats_of([1.0, -1.0, 1.0, -1.0, inf, -inf, inf]);
+    let b = floats_of([inf, inf, -inf, -inf, 1.0, 1.0, inf]);
+    assert_eq(each(made(gw.floor_divide(a, b))), [
+        "0.0",
+        "-1.0",
+        "-1.0",
+        "0.0",
+        "NaN",
+        "NaN",
+        "NaN",
+    ]);
+    assert_eq(each(made(gw.remainder(a, b))), ["1.0", "inf", "-inf", "-1.0", "NaN", "NaN", "NaN"]);
+}
+
+@test
+fun a_zero_float_divisor_is_not_an_error() {
+    let a = floats_of([5.0, 0.0, -1.0]);
+    let b = floats_of([0.0, 0.0, -0.0]);
+    assert_eq(each(made(gw.floor_divide(a, b))), ["inf", "NaN", "inf"]);
+    assert_eq(each(made(gw.remainder(a, b))), ["NaN", "NaN", "NaN"]);
+}
+
+@test
+fun float_floor_divide_with_nan() {
+    let nan = 0.0 / 0.0;
+    let a = floats_of([nan, 1.0]);
+    let b = floats_of([1.0, nan]);
+    assert_eq(each(made(gw.floor_divide(a, b))), ["NaN", "NaN"]);
+    assert_eq(each(made(gw.remainder(a, b))), ["NaN", "NaN"]);
+}
+
+@test
+fun float_floor_divide_rounds_from_the_exact_remainder() {
+    let a = floats_of([0.5, 0.1, 1.0e300]);
+    let b = floats_of([0.1, 0.01, 1.0e-300]);
+    assert_eq(each(made(gw.floor_divide(a, b))), ["4.0", "10.0", "inf"]);
+    assert_eq(each(made(gw.remainder(a, b))), [
+        "0.09999999999999998",
+        "3.469446951953614e-18",
+        "4.891554850853602e-301",
+    ]);
+}
+
+@test
+fun float_floor_divide_broadcasts_and_checks_shapes() {
+    let divided = made(gw.floor_divide(floats(), scalar(1.0)));
+    assert_eq("{divided}", "array([[0., 1., 1.],\n       [2., 2., 3.]])");
+    assert_eq(
+        "{made(gw.remainder(floats(), floats_of([1.0, 2.0, 0.75])))}",
+        "array([[0.5, 1. , 0. ],\n       [0. , 0.5, 0. ]])",
+    );
+    assert_eq(
+        error_of(gw.floor_divide(floats(), floats_of([1.0, 2.0]))),
+        Some(gw.ArrayError.ShapeMismatch([2, 3], [2])),
+    );
+    assert_eq(made(gw.remainder(made(gw.zeros<f64>([0, 3])), scalar(2.0))).shape(), [0, 3]);
+    assert_eq("{made(gw.floor_divide(scalar(-7.5), scalar(2.0)))}", "array(-4.)");
+}

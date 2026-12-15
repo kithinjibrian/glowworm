@@ -3,14 +3,14 @@
  * `zip_with`. Integer results that don't fit are an error naming where, never
  * a crash; float results follow IEEE 754.
  *
- * `divide` is true division, for floats; `floor_divide` divides integers,
- * rounding down.
+ * `divide` is true division, for floats; `floor_divide` divides integers
+ * and floats, rounding down.
  */
 
 import array { NdArray, trusted };
 import elementwise { map, zip_with };
 import error { ArrayError };
-import scalar { Float, Integer, Scalar };
+import scalar { FloorDivisible, Float, Scalar };
 
 /**
  * Adds `a` and `b` value by value, broadcasting their shapes.
@@ -78,16 +78,18 @@ public fun divide<T: Float + Num>(
 ): Result<NdArray<T>, ArrayError> = zip_with(a, b, fun(x, y) = x / y);
 
 /**
- * Divides `a` by `b` value by value, broadcasting, for integers, rounding
- * each quotient down to the largest integer not above it, as Python and NumPy
- * do: `-7` by `2` gives `-4`, not the `-3` Lugha's `/` gives.
+ * Divides `a` by `b` value by value, broadcasting, rounding each quotient
+ * down to the largest whole number not above it, as Python and NumPy do:
+ * `-7` by `2` gives `-4`, not the `-3` Lugha's `/` gives. Floats follow
+ * NumPy, so `0.5` by `0.1` gives `4.`, and dividing by zero gives infinity or
+ * NaN rather than an error.
  *
- * Errors: `ShapeMismatch` when the shapes can't be broadcast together;
+ * Errors, for integers only: `ShapeMismatch` when the shapes can't be broadcast together;
  * `DivisionByZero` or `Overflow` holding the first index, in row-major order,
  * whose divisor is zero or whose quotient doesn't fit, such as `i64.MIN`
  * divided by `-1`.
  */
-public fun floor_divide<T: Scalar + Integer + Num>(
+public fun floor_divide<T: FloorDivisible>(
     a: NdArray<T>,
     b: NdArray<T>,
 ): Result<NdArray<T>, ArrayError> {
@@ -96,16 +98,17 @@ public fun floor_divide<T: Scalar + Integer + Num>(
 
 /**
  * What is left after dividing `a` by `b` with `floor_divide`, value by
- * value, broadcasting, for integers: zero or of the divisor's sign, as
- * Python's `%` gives it, so `-7` by `2` leaves `1`; and
- * `floor_divide(a, b) * b + remainder(a, b)` is `a`. `i64.MIN` by `-1`
- * leaves `0`.
+ * value, broadcasting: zero or of the divisor's sign, as Python's `%` gives
+ * it, so `-7` by `2` leaves `1`; and `floor_divide(a, b) * b +
+ * remainder(a, b)` is `a`, exactly for integers. `i64.MIN` by `-1` leaves
+ * `0`. Floats follow NumPy, so a divisor of zero leaves NaN rather than an
+ * error.
  *
- * Errors: `ShapeMismatch` when the shapes can't be broadcast together;
+ * Errors, for integers only: `ShapeMismatch` when the shapes can't be broadcast together;
  * `DivisionByZero` holding the first index, in row-major order, whose divisor
  * is zero.
  */
-public fun remainder<T: Scalar + Integer + Num>(
+public fun remainder<T: FloorDivisible>(
     a: NdArray<T>,
     b: NdArray<T>,
 ): Result<NdArray<T>, ArrayError> = all_quotients(
@@ -139,57 +142,19 @@ enum Quotient<T> {
     TooBig,
 }
 
-// `x` divided by `y`, rounded down. Lugha panics on dividing by zero and on
-// `i64.MIN / -1`, so both are caught before dividing.
-fun floor_quotient<T: Scalar + Integer + Num>(x: T, y: T): Quotient<T> {
-    let zero = T.zero();
-    if y == zero {
-        return Quotient.ByZero;
-    }
-    // Dividing by -1 negates, which doesn't fit for the lowest value.
-    let by_minus_one = match zero.checked_sub(T.one()) {
-        .Some(minus_one) => y == minus_one,
-        .None => false,
-    };
-    if by_minus_one && x.checked_neg().is_none() {
-        return Quotient.TooBig;
-    }
-    // Lugha rounds toward zero and gives the remainder the dividend's sign.
-    // When a remainder is left with the other sign from the divisor, the true
-    // quotient is below the rounded one, so it is one less. The rounded one is
-    // then above the lowest value, so taking one can't overflow.
-    let rounded = x / y;
-    let remainder = x % y;
-    if remainder != zero && remainder < zero != y < zero {
-        return Quotient.Fits(rounded - T.one());
-    }
-    Quotient.Fits(rounded)
-}
+// `x` divided by `y`, rounded down, or why not: a divisor of zero, or a
+// quotient that doesn't fit.
+fun floor_quotient<T: FloorDivisible>(x: T, y: T): Quotient<T> = outcome(x.floor_quotient(y), y);
 
-// What is left of `x` divided by `y`, with `y`'s sign. Lugha panics on
-// dividing by zero and on `i64.MIN % -1`, so both are caught first: every
-// integer divided by -1 leaves nothing.
-fun floor_remainder<T: Scalar + Integer + Num>(x: T, y: T): Quotient<T> {
-    let zero = T.zero();
-    if y == zero {
-        return Quotient.ByZero;
-    }
-    let by_minus_one = match zero.checked_sub(T.one()) {
-        .Some(minus_one) => y == minus_one,
-        .None => false,
-    };
-    if by_minus_one {
-        return Quotient.Fits(zero);
-    }
-    // Lugha's remainder has the dividend's sign; when that isn't the
-    // divisor's, adding the divisor gives it. The two have opposite signs,
-    // so adding can't overflow.
-    let left = x % y;
-    if left != zero && left < zero != y < zero {
-        return Quotient.Fits(left + y);
-    }
-    Quotient.Fits(left)
-}
+// What is left of `x` divided by `y`, with `y`'s sign, or why not.
+fun floor_remainder<T: FloorDivisible>(x: T, y: T): Quotient<T> = outcome(x.floor_remainder(y), y);
+
+// A division's result, or, when there is none, whether the divisor `y` was
+// zero or the result didn't fit.
+fun outcome<T: FloorDivisible>(result: Option<T>, y: T): Quotient<T> = match result {
+    .Some(value) => Quotient.Fits(value),
+    .None => if y == T.zero() { Quotient.ByZero } else { Quotient.TooBig },
+};
 
 // The values of `results` when every one fit, or `Overflow` at the index of
 // the first, in row-major order, that didn't.

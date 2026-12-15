@@ -179,9 +179,122 @@ impl Float for f64 {
 }
 
 /**
- * An integer element type: the types `floor_divide` accepts. Implemented for
- * `i64`.
+ * An element type `floor_divide` and `remainder` accept, with how one value
+ * is divided by another, rounding the quotient down. By default the rules
+ * are those of integers, where dividing by zero and a quotient that doesn't
+ * fit give `None`; so an integer type needs only an empty impl. Implemented
+ * for `i64` by default and for `f64` as NumPy divides floats.
  */
-public interface Integer {}
+public interface FloorDivisible: Scalar + Num {
+    /**
+     * `self` divided by `y`, rounded down to the largest whole number not
+     * above it, or `None` when that can't be worked out: by default, for a
+     * divisor of zero and for the lowest value divided by -1.
+     */
+    fun floor_quotient(self, y: Self): Option<Self> {
+        let zero = Self.zero();
+        if y == zero {
+            return None;
+        }
+        // Dividing by -1 negates, which doesn't fit for the lowest value.
+        if is_minus_one(y) && self.checked_neg().is_none() {
+            return None;
+        }
+        // Lugha's `/` rounds toward zero and its `%` takes the dividend's
+        // sign. When a remainder is left with the other sign from the
+        // divisor, the true quotient is below the rounded one, so it is one
+        // less. The rounded one is then above the lowest value, so taking
+        // one can't overflow.
+        let rounded = self / y;
+        let left = self % y;
+        if left != zero && left < zero != y < zero {
+            return Some(rounded - Self.one());
+        }
+        Some(rounded)
+    }
 
-impl Integer for i64 {}
+    /**
+     * What dividing `self` by `y` with `floor_quotient` leaves: zero or of
+     * `y`'s sign. `None` when that can't be worked out: by default, for a
+     * divisor of zero.
+     */
+    fun floor_remainder(self, y: Self): Option<Self> {
+        let zero = Self.zero();
+        if y == zero {
+            return None;
+        }
+        // Lugha panics on the lowest value `% -1`, and every integer divided
+        // by -1 leaves nothing.
+        if is_minus_one(y) {
+            return Some(zero);
+        }
+        // Lugha's `%` has the dividend's sign; when that isn't the divisor's,
+        // adding the divisor gives it. The two have opposite signs, so adding
+        // can't overflow.
+        let left = self % y;
+        if left != zero && left < zero != y < zero {
+            return Some(left + y);
+        }
+        Some(left)
+    }
+}
+
+// Whether `y` is minus one, for a type that may have no minus one.
+fun is_minus_one<T: Scalar + Num>(y: T): bool = match T.zero().checked_sub(T.one()) {
+    .Some(minus_one) => y == minus_one,
+    .None => false,
+};
+
+impl FloorDivisible for i64 {}
+
+/**
+ * NumPy's float division: the quotient from the exact remainder, so that
+ * `0.5` by `0.1` gives `4.`, and IEEE 754's infinity or NaN for a divisor of
+ * zero. Never `None`.
+ */
+impl FloorDivisible for f64 {
+    fun floor_quotient(self, y: f64): Option<f64> {
+        if y == 0.0 {
+            return Some(self / y);
+        }
+        let (quotient, _) = divmod(self, y);
+        Some(quotient)
+    }
+
+    fun floor_remainder(self, y: f64): Option<f64> {
+        if y == 0.0 {
+            return Some(self % y);
+        }
+        let (_, left) = divmod(self, y);
+        Some(left)
+    }
+}
+
+// `x` divided by a non-zero `y`, rounded down, and what that leaves, ported
+// from NumPy's `npy_divmod` so that every edge, infinities and signed zeros
+// included, gives NumPy's answer. Lugha's float `%` is C's `fmod`.
+fun divmod(x: f64, y: f64): (f64, f64) {
+    let mut left = x % y;
+    let mut quotient = (x - left) / y;
+    if left != 0.0 {
+        if y < 0.0 != left < 0.0 {
+            left = left + y;
+            quotient = quotient - 1.0;
+        }
+    } else {
+        left = signed_zero(y);
+    }
+    // `quotient` is a whole number but for rounding, so its floor is the one
+    // below, or the nearest when the floor lands more than a half below.
+    let mut floored = signed_zero(x / y);
+    if quotient != 0.0 {
+        floored = math.floor(quotient);
+        if quotient - floored > 0.5 {
+            floored = floored + 1.0;
+        }
+    }
+    (floored, left)
+}
+
+// Zero with the sign of `v`: `-0.0` when `v` is below zero or is `-0.0`.
+fun signed_zero(v: f64): f64 = if v < 0.0 || 1.0 / v < 0.0 { -0.0 } else { 0.0 };
