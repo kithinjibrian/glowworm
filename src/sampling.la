@@ -8,6 +8,7 @@ import array { NdArray, check_shape, trusted };
 import error { ArrayError };
 import indexing { take };
 import manip { normalize_axis };
+import std.math;
 import std.random;
 
 /**
@@ -172,6 +173,138 @@ public fun choice<T>(
         fisher_yates(mut rng, length, count)
     };
     take(a, trusted(shape, picks), axis)
+}
+
+/**
+ * Slices of `a` along `axis`, picked at random as `choice` picks them and
+ * shaped as it shapes them, but slice `i` chosen with chance `weights[i]`
+ * over the total of the weights still in play. Weights are any non-negative
+ * numbers, divided by their total, so counts work as they are. With
+ * `replace`, every pick has the same chances; without it, the picks are drawn
+ * one at a time from the slices not yet picked, as NumPy draws them. A slice
+ * of weight 0 is never picked.
+ *
+ * Errors, before anything is drawn: `AxisOutOfRange`, `NegativeDimension`
+ * and `ShapeTooLarge` as `choice`; `BadDistribution` when `weights` isn't
+ * one-axis with one weight per slice, a weight is negative or not finite,
+ * their total is too large for an `f64`, or picks are asked for and every
+ * weight is 0, or, without `replace`, there are more picks than slices with a
+ * weight above 0.
+ */
+public fun weighted_choice<T>(
+    mut rng: random.Rng,
+    a: NdArray<T>,
+    shape: i64[],
+    axis: i64,
+    replace: bool,
+    weights: NdArray<f64>,
+): Result<NdArray<T>, ArrayError> {
+    let length = axis_length(a, axis)?;
+    let count = check_shape(shape)?;
+    let w = checked_weights(weights, length)?;
+    let total = w.fold(0.0, fun(sum, x) = sum + x);
+    if !finite(total) {
+        return Err(ArrayError.BadDistribution("the weights' total is too large"));
+    }
+    let above_zero = w.filter(fun(x) = x > 0.0).len;
+    if count > 0 && above_zero == 0 {
+        return Err(ArrayError.BadDistribution("every weight is 0"));
+    }
+    if !replace && count > above_zero {
+        return Err(
+            ArrayError.BadDistribution(
+                "can't choose {count} of {above_zero} slices with a weight above 0 without replacement",
+            ),
+        );
+    }
+    let picks = if replace {
+        drawn_by_weight(mut rng, w, total, count)
+    } else {
+        keyed_by_weight(mut rng, w, count)
+    };
+    take(a, trusted(shape, picks), axis)
+}
+
+// The values of `weights`, once it is one-axis with `length` of them, each
+// finite and not negative.
+fun checked_weights(weights: NdArray<f64>, length: i64): Result<f64[], ArrayError> {
+    if weights.ndim() != 1 {
+        return Err(
+            ArrayError.BadDistribution(
+                "weights of shape {weights.shape().debug()} must have one axis",
+            ),
+        );
+    }
+    if weights.size() != length {
+        return Err(
+            ArrayError.BadDistribution("{weights.size()} weights for an axis of length {length}"),
+        );
+    }
+    let w = weights.values();
+    for x of w {
+        if !finite(x) {
+            return Err(ArrayError.BadDistribution("weight {x} isn't finite"));
+        }
+        if x < 0.0 {
+            return Err(ArrayError.BadDistribution("weight {x} is negative"));
+        }
+    }
+    Ok(w)
+}
+
+// `count` picks with replacement, as NumPy makes them: the first slice whose
+// running total of the weights is above a draw spread over `[0, total)`. A
+// slice of weight 0 adds nothing to the running total, so no draw lands on it.
+fun drawn_by_weight(mut rng: random.Rng, w: f64[], total: f64, count: i64): i64[] {
+    // With no picks every weight may be 0, and there's no last slice to find.
+    if count == 0 {
+        return [];
+    }
+    let mut running = [0.0; w.len];
+    let mut sum = 0.0;
+    for i in 0..w.len {
+        sum = sum + w[i];
+        running[i] = sum;
+    }
+    // Rounding can put a draw at the very top, past every running total:
+    // the last slice that can be picked takes it.
+    let mut last = w.len - 1;
+    while w[last] == 0.0 {
+        last = last - 1;
+    }
+    let mut picks = [0; count];
+    for p in 0..count {
+        let target = rng.uniform() * total;
+        let mut low = 0;
+        let mut high = w.len;
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if running[middle] > target {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        picks[p] = if low < w.len { low } else { last };
+    }
+    picks
+}
+
+// `count` picks without replacement, with the chances of drawing them one at
+// a time from what is left, by Efraimidis and Spirakis's keys: each slice of
+// weight `x` above 0 gets `ln(u) / x` for a uniform `u`, and the largest keys,
+// largest first, are the picks. One pass of draws and a sort, rather than a
+// pass over the weights for each pick.
+fun keyed_by_weight(mut rng: random.Rng, w: f64[], count: i64): i64[] {
+    let mut keys = [0.0; w.len];
+    let mut candidates: i64[] = [];
+    for i in 0..w.len {
+        if w[i] > 0.0 {
+            keys[i] = math.ln(rng.uniform()) / w[i];
+            candidates.push(i);
+        }
+    }
+    candidates.sort_by(fun(i, j) = keys[i] > keys[j]).iter().take(count).collect()
 }
 
 // The length of `a` along `axis`, or `AxisOutOfRange`.

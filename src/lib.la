@@ -67,7 +67,7 @@ public import reduce_axis {
     sum_axes,
     sum_axis,
 };
-public import sampling { choice, integers, normal, permutation, shuffle, uniform };
+public import sampling { choice, integers, normal, permutation, shuffle, uniform, weighted_choice };
 public import scalar { FloorDivisible, Float, Scalar };
 public import searching {
     Side,

@@ -1,0 +1,140 @@
+/**
+ * Tests for weighted picks. Lugha's generator isn't NumPy's, so these check
+ * the rules, each from a fixed seed so they never flake.
+ */
+import glowworm as gw;
+import std.random;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// A 1-D float array of `values`.
+fun floats(values: f64[]): gw.NdArray<f64> = made(gw.from([values.len], values));
+
+// `0..n` as a 1-D array.
+fun upto(n: i64): gw.NdArray<i64> = made(gw.arange(0, n, 1));
+
+// How many of `values` are `v`.
+fun times(values: i64[], v: i64): i64 = values.filter(fun(x) = x == v).len;
+
+// Whether `count` is within 10% of `expected`.
+fun near(
+    count: i64,
+    expected: i64,
+): bool = count * 10 >= expected * 9 && count * 10 <= expected * 11;
+
+@test
+fun picks_with_replacement_follow_the_weights() {
+    let mut rng = random.seeded(1);
+    let picks = made(
+        gw.weighted_choice(mut rng, upto(4), [6000], 0, true, floats([1.0, 0.0, 2.0, 3.0])),
+    ).values();
+    assert(near(times(picks, 0), 1000));
+    assert_eq(times(picks, 1), 0);
+    assert(near(times(picks, 2), 2000));
+    assert(near(times(picks, 3), 3000));
+    let mut one = random.seeded(2);
+    let mut four = random.seeded(2);
+    let plain = made(gw.weighted_choice(mut one, upto(3), [50], 0, true, floats([1.0, 2.0, 3.0])));
+    let scaled = made(
+        gw.weighted_choice(mut four, upto(3), [50], 0, true, floats([4.0, 8.0, 12.0])),
+    );
+    assert_eq(plain.values(), scaled.values());
+}
+
+@test
+fun picks_without_replacement_are_different_and_skip_zero_weights() {
+    let mut rng = random.seeded(3);
+    let weights = floats([0.0, 1.0, 1.0, 0.0, 1.0]);
+    for _ in 0..50 {
+        let picks = made(gw.weighted_choice(mut rng, upto(5), [3], 0, false, weights));
+        assert_eq("{made(gw.sort(picks, 0, false))}", "array([1, 2, 4])");
+    }
+    let mut firsts: i64[] = [];
+    for _ in 0..6000 {
+        firsts.push(
+            made(
+                gw.weighted_choice(mut rng, upto(3), [2], 0, false, floats([1.0, 2.0, 3.0])),
+            ).values()[0],
+        );
+    }
+    assert(near(times(firsts, 0), 1000));
+    assert(near(times(firsts, 1), 2000));
+    assert(near(times(firsts, 2), 3000));
+}
+
+@test
+fun picks_are_shaped_as_choice_shapes_them() {
+    let mut rng = random.seeded(4);
+    let m = made(gw.reshape(upto(12), [3, 4]));
+    let rows = made(gw.weighted_choice(mut rng, m, [2], 0, false, floats([1.0, 1.0, 1.0])));
+    assert_eq(rows.shape(), [2, 4]);
+    let columns = made(gw.weighted_choice(mut rng, m, [2], 1, true, floats([1.0, 0.0, 0.0, 1.0])));
+    assert_eq(columns.shape(), [3, 2]);
+    assert(columns.values().all(fun(v) = v % 4 == 0 || v % 4 == 3));
+    let single = made(gw.weighted_choice(mut rng, m, [], -1, true, floats([0.0, 0.0, 5.0, 0.0])));
+    assert_eq("{single}", "array([ 2,  6, 10])");
+}
+
+// The error from picking `count` of `0..3` with `weights`.
+fun pick(
+    mut rng: random.Rng,
+    weights: gw.NdArray<f64>,
+    count: i64,
+    replace: bool,
+): Option<gw.ArrayError> = error_of(
+    gw.weighted_choice(mut rng, upto(3), [count], 0, replace, weights),
+);
+
+@test
+fun bad_weights_are_refused_before_drawing() {
+    let inf = 1.0 / 0.0;
+    let nan = 0.0 / 0.0;
+    let mut rng = random.seeded(5);
+    let bad = fun(reason: string) = Some(gw.ArrayError.BadDistribution(reason));
+    assert_eq(pick(mut rng, floats([1.0, 1.0]), 2, true), bad("2 weights for an axis of length 3"));
+    assert_eq(
+        pick(mut rng, made(gw.full([3, 1], 1.0)), 2, true),
+        bad("weights of shape [3, 1] must have one axis"),
+    );
+    assert_eq(pick(mut rng, floats([0.5, -0.1, 0.6]), 2, true), bad("weight -0.1 is negative"));
+    assert_eq(pick(mut rng, floats([nan, 1.0, 1.0]), 2, true), bad("weight NaN isn't finite"));
+    assert_eq(pick(mut rng, floats([1.0, inf, 1.0]), 2, true), bad("weight inf isn't finite"));
+    assert_eq(
+        pick(mut rng, floats([1.0e308, 1.0e308, 0.0]), 2, true),
+        bad("the weights' total is too large"),
+    );
+    assert_eq(pick(mut rng, floats([0.0, 0.0, 0.0]), 1, true), bad("every weight is 0"));
+    assert_eq(
+        pick(mut rng, floats([0.0, 2.0, 1.0]), 3, false),
+        bad("can't choose 3 of 2 slices with a weight above 0 without replacement"),
+    );
+    let mut fresh = random.seeded(5);
+    assert_eq(rng.next_u64(), fresh.next_u64());
+}
+
+@test
+fun no_picks_and_choice_errors() {
+    let mut rng = random.seeded(6);
+    let zeros = floats([0.0, 0.0, 0.0]);
+    assert_eq(made(gw.weighted_choice(mut rng, upto(3), [0], 0, true, zeros)).shape(), [0]);
+    assert_eq(made(gw.weighted_choice(mut rng, upto(3), [0], 0, false, zeros)).shape(), [0]);
+    let ones = floats([1.0, 1.0, 1.0]);
+    assert_eq(
+        error_of(gw.weighted_choice(mut rng, upto(3), [2], 1, true, ones)),
+        Some(gw.ArrayError.AxisOutOfRange(1, [3])),
+    );
+    assert_eq(
+        error_of(gw.weighted_choice(mut rng, upto(3), [-1], 0, true, ones)),
+        Some(gw.ArrayError.NegativeDimension([-1])),
+    );
+}

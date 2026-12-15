@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Weighted picks:** `weighted_choice(mut rng, a, shape, axis, replace, weights)` picks slices as `choice` does, each with the chance its weight gives it, with or without repeats. Weights are any non-negative numbers, divided by their total, so counts work as they are.
 - **Random order and picks:** `permutation(mut rng, n)` gives `0..n` in random order, `shuffle(mut rng, a, axis)` a new array with the slices along an axis in random order, and `choice(mut rng, a, shape, axis, replace)` picks slices at random, with or without repeats, as NumPy's `Generator` does.
 - **Random arrays:** `uniform`, `normal` and `integers` fill an array of any shape from an `Rng` of `std.random` that the caller passes as `mut rng`, so a seed always gives the same arrays and each call moves the generator on. Parameters that make no distribution are the new `BadDistribution` error.
 - **CSV:** `to_csv(a)` writes a 1-D or 2-D array of numbers as CSV text, and `from_csv<T>(text)` reads a table back as a 2-D array, skipping blank and `#` lines and reading `nan` and `inf` as other tools write them. Neither touches a file: the caller reads and writes the text. Values a type can read are the new `FromText` interface's; text that isn't a table of numbers is the new `CantParse` or `RaggedLine` error, naming the line and column.
