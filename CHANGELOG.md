@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Slices and transposes no longer copy:** `slice`, `permute_dims`, `matrix_transpose`, `expand_dims` and `squeeze` give arrays that share the original's values, so making one costs only its shape. Results are as before, and a write to either array still never reaches the other: the one written to gets its own values first.
 - **Integer remainder:** `remainder(a, b)` gives what `floor_divide` leaves, value by value and broadcasting, with the divisor's sign as Python's `%` gives it, so `floor_divide(a, b) * b + remainder(a, b)` is `a`. A zero divisor is a `DivisionByZero` error; `i64.MIN` by `-1` leaves `0`.
 - **Long printed lines wrap** at 75 characters as NumPy wraps them, rows continuing under their first value, and a shortened array's `shape=` moving to its own line when it doesn't fit.
 - **Float arrays print as NumPy prints them:** at most 8 decimals, points lined up, scientific notation when the values span too wide a range, and `nan` (not `NaN`), `inf` and `-0.` as NumPy writes them. Other arrays print as before. **To print an array of a type of your own, add `impl gw.Printable for T {}`.**

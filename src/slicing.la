@@ -7,7 +7,7 @@
  * worked out here. Doesn't pick by lists of positions or by masks.
  */
 
-import array { NdArray, trusted };
+import array { NdArray, view };
 import error { ArrayError };
 
 /**
@@ -46,20 +46,24 @@ public enum Slice {
  * with a step of 0.
  */
 public fun slice<T>(a: NdArray<T>, items: Slice[]): Result<NdArray<T>, ArrayError> {
-    let (shape, offsets) = selection(a.shape(), items)?;
-    let values = a.values();
-    Ok(trusted(shape, offsets.map(fun(at) = values[at])))
+    let (shape, strides, offset) = selection(a.shape(), a.strides(), a.offset(), items)?;
+    Ok(view(a, shape, strides, offset))
 }
 
-// The part of an array of `shape` that `items` name: its shape, and the
-// offset in the array's row-major values of each position in it, in its own
-// row-major order; or the items' error. `slice` reads these offsets and
-// `set_slice` writes them.
-fun selection(shape: i64[], items: Slice[]): Result<(i64[], i64[]), ArrayError> {
+// The part of an array laid out by `shape`, `strides` and `offset` that
+// `items` name, as a layout over the same values: its shape, strides and
+// offset; or the items' error. `slice` reads through it and `set_slice`
+// writes through it.
+fun selection(
+    shape: i64[],
+    strides: i64[],
+    offset: i64,
+    items: Slice[],
+): Result<(i64[], i64[], i64), ArrayError> {
     let expanded = expand(items, shape)?;
-    // For each of a's axes, the positions to read; and the result's shape.
-    let mut picks: i64[][] = [];
     let mut result: i64[] = [];
+    let mut steps: i64[] = [];
+    let mut start = offset;
     let mut axis = 0;
     for item of expanded {
         match item {
@@ -69,28 +73,41 @@ fun selection(shape: i64[], items: Slice[]): Result<(i64[], i64[]), ArrayError> 
                 if at < 0 || at >= length {
                     return Err(ArrayError.AtOutOfRange(position, axis, shape));
                 }
-                picks.push([at]);
+                start += at * strides[axis];
                 axis = axis + 1;
             }
-            .Range(start, stop, step) => {
+            .Range(first, stop, step) => {
                 if step == 0 {
-                    return Err(ArrayError.ZeroStep(start, stop));
+                    return Err(ArrayError.ZeroStep(first, stop));
                 }
-                let positions = stretch(start, stop, step, shape[axis]);
-                result.push(positions.len);
-                picks.push(positions);
+                let (from, count) = stretch(first, stop, step, shape[axis]);
+                result.push(count);
+                // With two or more positions, `step` is shorter than the axis,
+                // so the stride it gives can't overflow; with fewer it is never
+                // used, and an enormous step mustn't overflow it.
+                if count > 1 {
+                    steps.push(strides[axis] * step);
+                } else {
+                    steps.push(strides[axis]);
+                }
+                if count > 0 {
+                    start += from * strides[axis];
+                }
                 axis = axis + 1;
             }
             .All => {
                 result.push(shape[axis]);
-                picks.push(range(0, shape[axis]).collect());
+                steps.push(strides[axis]);
                 axis = axis + 1;
             }
-            .NewAxis => result.push(1),
+            .NewAxis => {
+                result.push(1);
+                steps.push(0);
+            }
             .Ellipsis => {}
         }
     }
-    Ok((result, offsets(shape, picks)))
+    Ok((result, steps, start))
 }
 
 // `items` with the `Ellipsis` replaced by the `All`s it stands for, and
@@ -134,10 +151,11 @@ fun expand(items: Slice[], shape: i64[]): Result<Slice[], ArrayError> {
     Ok(expanded)
 }
 
-// The positions `start:stop:step` gives on an axis of `length`, as Python's
-// `slice.indices` works them out. The bounds are brought within the axis
-// before any other arithmetic, so none of it can overflow.
-fun stretch(start: i64, stop: i64, step: i64, length: i64): i64[] {
+// The first position `start:stop:step` gives on an axis of `length`, and how
+// many it gives, as Python's `slice.indices` works them out. The bounds are
+// brought within the axis before any other arithmetic, so none of it can
+// overflow.
+fun stretch(start: i64, stop: i64, step: i64, length: i64): (i64, i64) {
     let first = clip(start, step, length);
     let last = clip(stop, step, length);
     // `-step` would overflow for `i64.MIN`, so the count divides by `step`
@@ -149,7 +167,7 @@ fun stretch(start: i64, stop: i64, step: i64, length: i64): i64[] {
     } else {
         0
     };
-    range(0, count).map(fun(k) = first + k * step).collect()
+    (first, count)
 }
 
 // A bound counted from the end when negative, then clipped to the axis:
@@ -163,41 +181,4 @@ fun clip(bound: i64, step: i64, length: i64): i64 {
     } else {
         bound
     }
-}
-
-// The offsets, in an array of `shape`, of every combination of `picks`, one
-// list of positions per axis, in row-major order: an odometer over the lists,
-// last fastest.
-fun offsets(shape: i64[], picks: i64[][]): i64[] {
-    let mut total = 1;
-    for positions of picks {
-        total = total * positions.len;
-    }
-    let mut taken: i64[] = [];
-    if total == 0 {
-        return taken;
-    }
-    let mut strides = [1; shape.len];
-    for i in 0..shape.len - 1 {
-        let axis = shape.len - 2 - i;
-        strides[axis] = strides[axis + 1] * shape[axis + 1];
-    }
-    let mut index = [0; picks.len];
-    for _ in 0..total {
-        let mut offset = 0;
-        for axis in 0..picks.len {
-            offset = offset + picks[axis][index[axis]] * strides[axis];
-        }
-        taken.push(offset);
-        let mut axis = picks.len - 1;
-        while axis >= 0 {
-            index[axis] = index[axis] + 1;
-            if index[axis] < picks[axis].len {
-                break;
-            }
-            index[axis] = 0;
-            axis = axis - 1;
-        }
-    }
-    taken
 }

@@ -96,11 +96,13 @@ A 0-D array prints its one value, `array(7)`. An array of more than 1000 values 
 
 ## Views
 
-Until views exist, every reshape, transpose, slice and broadcast copies values.
-
 Views add `strides: i64[]` and `offset: i64` to an array, counted in elements and signed, over the same shared buffer. A value at `[i0, …, in]` is at `offset + Σ i_k · strides_k`. A stride of 0 repeats values along an axis, which is how broadcasting avoids copies; a negative stride reverses an axis. The lowest and highest positions an array can reach must lie inside the buffer, the rule Rust ndarray keeps, and every slice, transpose and reshape of a valid array keeps it, so it is checked only where an array is made. Whether an array is contiguous is worked out from its shape and strides, never stored. Logical order stays row-major whatever the strides.
 
 A view shares its buffer until it is written to, then gets its own copy: **a write never reaches the array a view was taken from.** That is what Lugha's arrays do already, and it rules out NumPy's surprise writes through views and through broadcasts. There is one array type, not Rust ndarray's separate owned and view types. Writing into part of an array is an explicit `set_slice`.
+
+**What is a view.** `slice`, `permute_dims`, `matrix_transpose`, `expand_dims` and `squeeze` give views: each works out the new shape, strides and offset and copies no values. An `At` moves the offset and drops its axis, a `Range` multiplies the stride by its step, and a new length-1 axis has stride 0. `reshape`, `flatten` and `broadcast_to` still copy; they become views next, each with its own rule. Every other operation reads an array's values in row-major order, which an array in the standard layout (offset 0, row-major strides, a buffer of exactly its values) gives without copying and a view gathers once.
+
+**Writing into a view gives it its own values first**, in the standard layout, and then writes in place. Writing in place through the shared buffer would make Lugha copy all of it on the first write, however small the view, and a negative or zero stride can't be followed by one rule; gathering costs the view's size, once. The strides and offset are private: no caller can tell a view from a copy except by cost.
 
 ## Matrix multiply
 

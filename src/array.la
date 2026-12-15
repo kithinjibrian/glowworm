@@ -15,14 +15,23 @@ import scalar { Float };
 import slicing { Slice, selection };
 
 /**
- * An n-dimensional array: a shape and its values stored flat, in row-major order.
+ * An n-dimensional array: a shape and its values, in row-major order.
  *
  * Its fields are private so that every array is made through `from`, which
- * checks that the shape fits the values.
+ * checks that the shape fits the values, or by glowworm itself. Slices and
+ * transposes share the values of the array they come from until either is
+ * written to, so making one copies nothing.
  */
 public struct NdArray<T> {
     private shape: i64[],
+    // The values this array reads, possibly shared with other arrays and
+    // holding more than it reads.
     private data: T[],
+    // How far apart in `data` neighbours along each axis are, in values;
+    // signed, and 0 along an axis that repeats one value.
+    private strides: i64[],
+    // Where in `data` the value at the zero index sits.
+    private offset: i64,
 }
 
 impl<T> NdArray<T> {
@@ -36,15 +45,55 @@ impl<T> NdArray<T> {
      * Returns the number of values: the product of the dimensions, so 1 for a
      * 0-D array and 0 when any dimension is 0.
      */
-    public fun size(self): i64 {
-        // The shape always fits the values, so their count is the product
-        // without multiplying again.
-        self.data.len
-    }
+    public fun size(self): i64 = match count(self.shape) {
+        .Some(values) => values,
+        // Every shape was checked to be countable when its array was made.
+        .None => panic("glowworm: the shape {self.shape.debug()} can't be counted"),
+    };
 
     // The values in row-major order, for glowworm's other modules to build
-    // new arrays from. Sharing them copies nothing until one side writes.
-    fun values(self): T[] = self.data;
+    // new arrays from. An array laid out as `trusted` lays it out gives its
+    // own list, which copies nothing until one side writes; any other is
+    // gathered through its strides.
+    fun values(self): T[] {
+        if self.is_standard() {
+            return self.data;
+        }
+        positions(self.shape, self.strides, self.offset).map(fun(at) = self.data[at])
+    }
+
+    // The strides and the offset, for the modules that make views.
+    fun strides(self): i64[] = self.strides;
+    fun offset(self): i64 = self.offset;
+
+    // Whether the array reads all of `data`, from the start, in row-major
+    // order: then `data` is its values as they stand. The stride of a
+    // length-1 axis is never used, so it doesn't count.
+    fun is_standard(self): bool {
+        if self.offset != 0 || self.data.len != self.size() {
+            return false;
+        }
+        let row_major = standard(self.shape);
+        for axis in 0..self.shape.len {
+            if self.shape[axis] != 1 && self.strides[axis] != row_major[axis] {
+                return false;
+            }
+        }
+        true
+    }
+
+    // Gives the array its own values in row-major order before a write, if it
+    // reads through other strides or only part of its list. Writing into a
+    // view in place would make Lugha copy all of a shared list, perhaps far
+    // larger than the view, and couldn't follow a negative or zero stride;
+    // this copies only the view's values, once.
+    fun own(mut self) {
+        if !self.is_standard() {
+            self.data = self.values();
+            self.strides = standard(self.shape);
+            self.offset = 0;
+        }
+    }
 
     /**
      * Returns the value at `index`, which has one entry per axis; a negative
@@ -55,7 +104,7 @@ impl<T> NdArray<T> {
      * `IndexOutOfRange` when an entry is outside its axis.
      */
     public fun get(self, index: i64[]): Result<T, ArrayError> {
-        let at = offset_of(self.shape, index)?;
+        let at = position_of(self.shape, self.strides, self.offset, index)?;
         Ok(self.data[at])
     }
 
@@ -66,7 +115,9 @@ impl<T> NdArray<T> {
      * Errors: as `get`; on an error the array is unchanged.
      */
     public fun set(mut self, index: i64[], value: T): Result<(), ArrayError> {
-        let at = offset_of(self.shape, index)?;
+        let row_major = standard(self.shape);
+        let at = position_of(self.shape, row_major, 0, index)?;
+        self.own();
         self.data[at] = value;
         Ok(())
     }
@@ -84,24 +135,26 @@ impl<T> NdArray<T> {
      * unchanged.
      */
     public fun set_slice(mut self, items: Slice[], values: NdArray<T>): Result<(), ArrayError> {
-        let (shape, offsets) = selection(self.shape, items)?;
+        let (shape, strides, offset) = selection(self.shape, standard(self.shape), 0, items)?;
         // Checked in full before the first write, so an error changes nothing.
         let spread = broadcast_to(values, shape)?.values();
-        for i in 0..offsets.len {
-            self.data[offsets[i]] = spread[i];
+        self.own();
+        let places = positions(shape, strides, offset);
+        for i in 0..places.len {
+            self.data[places[i]] = spread[i];
         }
         Ok(())
     }
 }
 
-// Where the value at `index` sits in the flat, row-major values of an array
-// of `shape`, after turning negative entries around. The result is below the
-// array's size, which `from` proved fits in an `i64`, so it can't overflow.
-fun offset_of(shape: i64[], index: i64[]): Result<i64, ArrayError> {
+// Where the value at `index` sits in the list of an array laid out by
+// `shape`, `strides` and `offset`, after turning negative entries around. The
+// result lies inside the list, as `view` checked, so it can't overflow.
+fun position_of(shape: i64[], strides: i64[], offset: i64, index: i64[]): Result<i64, ArrayError> {
     if index.len != shape.len {
         return Err(ArrayError.WrongIndexCount(index, shape));
     }
-    let mut offset = 0;
+    let mut at = offset;
     for axis in 0..shape.len {
         let length = shape[axis];
         let mut entry = index[axis];
@@ -111,9 +164,51 @@ fun offset_of(shape: i64[], index: i64[]): Result<i64, ArrayError> {
         if entry < 0 {
             entry += length;
         }
-        offset = offset * length + entry;
+        at += entry * strides[axis];
     }
-    Ok(offset)
+    Ok(at)
+}
+
+// Where each value of an array laid out by `shape`, `strides` and `offset`
+// sits in its list, in row-major order: an odometer over the index, last
+// axis fastest, moving the position by a stride at each step.
+fun positions(shape: i64[], strides: i64[], offset: i64): i64[] {
+    let total = match count(shape) {
+        .Some(values) => values,
+        .None => 0,
+    };
+    let mut found: i64[] = [];
+    if total == 0 {
+        return found;
+    }
+    let mut index = [0; shape.len];
+    let mut at = offset;
+    for _ in 0..total {
+        found.push(at);
+        let mut axis = shape.len - 1;
+        while axis >= 0 {
+            index[axis] = index[axis] + 1;
+            at = at + strides[axis];
+            if index[axis] < shape[axis] {
+                break;
+            }
+            at = at - index[axis] * strides[axis];
+            index[axis] = 0;
+            axis = axis - 1;
+        }
+    }
+    found
+}
+
+// The strides of an array of `shape` laid out in row-major order: the last
+// axis 1, each other the product of the lengths after it.
+fun standard(shape: i64[]): i64[] {
+    let mut strides = [1; shape.len];
+    for i in 0..shape.len - 1 {
+        let axis = shape.len - 2 - i;
+        strides[axis] = strides[axis + 1] * shape[axis + 1];
+    }
+    strides
 }
 
 // The number of values a shape holds, or `None` when it can't be counted in
@@ -153,7 +248,7 @@ public fun from<T>(shape: i64[], data: T[]): Result<NdArray<T>, ArrayError> {
     if expected != data.len {
         return Err(ArrayError.WrongValueCount(shape, data.len));
     }
-    Ok(NdArray { shape, data })
+    Ok(trusted(shape, data))
 }
 
 // Checks that every dimension of `shape` is 0 or more and that its number of
@@ -173,7 +268,40 @@ fun check_shape(shape: i64[]): Result<i64, ArrayError> {
 
 // Makes an array without checking it: the caller must already know that
 // `shape` passes `check_shape` and that `values` fills it.
-fun trusted<T>(shape: i64[], values: T[]): NdArray<T> = NdArray { shape, data: values };
+fun trusted<T>(shape: i64[], values: T[]): NdArray<T> = NdArray {
+    strides: standard(shape),
+    shape,
+    data: values,
+    offset: 0,
+};
+
+// An array sharing `a`'s list but laid out by `shape`, `strides` and
+// `offset`. Only glowworm's own code makes views, from a valid array, so one
+// that could reach outside the list is a bug in glowworm, not a caller's
+// mistake: it panics.
+fun view<T>(a: NdArray<T>, shape: i64[], strides: i64[], offset: i64): NdArray<T> {
+    // The lowest and highest positions the view can reach: each axis adds
+    // its last index times its stride to one end or the other.
+    let empty = shape.any(fun(length) = length == 0);
+    if !empty {
+        let mut lowest = offset;
+        let mut highest = offset;
+        for axis in 0..shape.len {
+            let reach = (shape[axis] - 1) * strides[axis];
+            if reach < 0 {
+                lowest += reach;
+            } else {
+                highest += reach;
+            }
+        }
+        if lowest < 0 || highest >= a.data.len {
+            panic(
+                "glowworm: a view of shape {shape.debug()}, strides {strides.debug()} and offset {offset} reaches outside its {a.data.len} values",
+            );
+        }
+    }
+    NdArray { shape, data: a.data, strides, offset }
+}
 
 /**
  * Prints an array as NumPy does: values nested by axis inside `array(…)`,
@@ -182,31 +310,22 @@ fun trusted<T>(shape: i64[], values: T[]): NdArray<T> = NdArray { shape, data: v
  * after.
  */
 impl<T: Printable> Display for NdArray<T> {
-    fun show(self): string = show_array(self.shape, self.data);
+    fun show(self): string = show_array(self.shape, self.values());
 }
 
 /** `a + k`: `a`'s shape, with `k` added to each value, as IEEE 754 adds. */
 impl<T: Float + Num> Add<T> for NdArray<T> {
-    fun add(self, k: T): NdArray<T> = NdArray {
-        shape: self.shape,
-        data: self.data.map(fun(x) = x + k),
-    };
+    fun add(self, k: T): NdArray<T> = trusted(self.shape, self.values().map(fun(x) = x + k));
 }
 
 /** `a - k`: `a`'s shape, with `k` taken from each value. */
 impl<T: Float + Num> Sub<T> for NdArray<T> {
-    fun sub(self, k: T): NdArray<T> = NdArray {
-        shape: self.shape,
-        data: self.data.map(fun(x) = x - k),
-    };
+    fun sub(self, k: T): NdArray<T> = trusted(self.shape, self.values().map(fun(x) = x - k));
 }
 
 /** `a * k`: `a`'s shape, with each value multiplied by `k`. */
 impl<T: Float + Num> Mul<T> for NdArray<T> {
-    fun mul(self, k: T): NdArray<T> = NdArray {
-        shape: self.shape,
-        data: self.data.map(fun(x) = x * k),
-    };
+    fun mul(self, k: T): NdArray<T> = trusted(self.shape, self.values().map(fun(x) = x * k));
 }
 
 /**
@@ -214,13 +333,10 @@ impl<T: Float + Num> Mul<T> for NdArray<T> {
  * gives infinity or NaN, as IEEE 754 says.
  */
 impl<T: Float + Num> Div<T> for NdArray<T> {
-    fun div(self, k: T): NdArray<T> = NdArray {
-        shape: self.shape,
-        data: self.data.map(fun(x) = x / k),
-    };
+    fun div(self, k: T): NdArray<T> = trusted(self.shape, self.values().map(fun(x) = x / k));
 }
 
 /** `-a`: `a`'s shape, with each value's sign turned, so `0.0` gives `-0.0`. */
 impl<T: Float + Num> Neg for NdArray<T> {
-    fun neg(self): NdArray<T> = NdArray { shape: self.shape, data: self.data.map(fun(x) = -x) };
+    fun neg(self): NdArray<T> = trusted(self.shape, self.values().map(fun(x) = -x));
 }
