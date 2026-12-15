@@ -1,0 +1,167 @@
+/**
+ * Reducing a whole array to one value: its total, product, smallest, largest
+ * and mean, where its smallest and largest are, and whether all or any of a
+ * `bool` array hold. Each gives a plain value.
+ *
+ * Doesn't reduce along one axis.
+ */
+
+import array { NdArray };
+import arith { index_of };
+import compare { larger, smaller };
+import error { ArrayError };
+import scalar { Float, Scalar };
+
+/**
+ * Adds up every value of `a`; `T.zero()` for an empty array. Floats are added
+ * in pairs, as NumPy adds them, giving NumPy's result to the last bit.
+ *
+ * Errors: `Overflow` holding the index where the running total, in row-major
+ * order, stopped fitting the type.
+ */
+public fun sum<T: Scalar>(a: NdArray<T>): Result<T, ArrayError> = match T.add_up(a.values()) {
+    .Ok(total) => Ok(total),
+    .Err(position) => Err(ArrayError.Overflow(index_of(position, a.shape()))),
+};
+
+/**
+ * Multiplies every value of `a` together, in row-major order; `T.one()` for
+ * an empty array.
+ *
+ * Errors: `Overflow` holding the index where the running product stopped
+ * fitting the type.
+ */
+public fun prod<T: Scalar>(a: NdArray<T>): Result<T, ArrayError> {
+    let values = a.values();
+    let mut product = T.one();
+    for i in 0..values.len {
+        match product.checked_mul(values[i]) {
+            .Some(next) => {
+                product = next;
+            }
+            .None => {
+                return Err(ArrayError.Overflow(index_of(i, a.shape())));
+            }
+        }
+    }
+    Ok(product)
+}
+
+/**
+ * The smallest value of `a`. NaN when any value is NaN; of equal values, the
+ * later, so `[0.0, -0.0]` gives `-0.0`, as NumPy gives.
+ *
+ * Errors: `EmptyArray` when `a` has no values.
+ */
+public fun min<T: Num>(a: NdArray<T>): Result<T, ArrayError> = fold(
+    a,
+    "min",
+    fun(x, y) = smaller(x, y),
+);
+
+/**
+ * The largest value of `a`. NaN when any value is NaN; of equal values, the
+ * later.
+ *
+ * Errors: `EmptyArray` when `a` has no values.
+ */
+public fun max<T: Num>(a: NdArray<T>): Result<T, ArrayError> = fold(
+    a,
+    "max",
+    fun(x, y) = larger(x, y),
+);
+
+/**
+ * Where the smallest value of `a` is, counted in row-major order: the first
+ * such position on a tie, or the first NaN's.
+ *
+ * Errors: `EmptyArray` when `a` has no values.
+ */
+public fun argmin<T: Num>(a: NdArray<T>): Result<i64, ArrayError> = first_best(
+    a,
+    "argmin",
+    fun(x, y) = x < y,
+);
+
+/**
+ * Where the largest value of `a` is, counted in row-major order: the first
+ * such position on a tie, or the first NaN's.
+ *
+ * Errors: `EmptyArray` when `a` has no values.
+ */
+public fun argmax<T: Num>(a: NdArray<T>): Result<i64, ArrayError> = first_best(
+    a,
+    "argmax",
+    fun(x, y) = x > y,
+);
+
+/**
+ * The mean of the values of `a`: their sum, added in pairs, divided by their
+ * count. For floats only.
+ *
+ * Errors: `EmptyArray` when `a` has no values.
+ */
+public fun mean<T: Float + Scalar + Num>(a: NdArray<T>): Result<T, ArrayError> {
+    if a.size() == 0 {
+        return Err(ArrayError.EmptyArray("mean"));
+    }
+    Ok(sum(a)? / T.from_i64(a.size()))
+}
+
+/** Says whether every value of `a` is true; true for an empty array. */
+public fun all(a: NdArray<bool>): bool {
+    for x of a.values() {
+        if !x {
+            return false;
+        }
+    }
+    true
+}
+
+/** Says whether any value of `a` is true; false for an empty array. */
+public fun any(a: NdArray<bool>): bool {
+    for x of a.values() {
+        if x {
+            return true;
+        }
+    }
+    false
+}
+
+// The values of `a` combined from the left with `pick`; `name` names the
+// reduction when there are none.
+fun fold<T>(a: NdArray<T>, name: string, pick: fun(T, T): T): Result<T, ArrayError> {
+    let values = a.values();
+    if values.len == 0 {
+        return Err(ArrayError.EmptyArray(name));
+    }
+    let mut best = values[0];
+    for i in 1..values.len {
+        best = pick(best, values[i]);
+    }
+    Ok(best)
+}
+
+// The first position whose value beats every earlier one by `beats`. A NaN
+// wins at once: it doesn't equal itself, and nothing beats it after.
+fun first_best<T: Num>(
+    a: NdArray<T>,
+    name: string,
+    beats: fun(T, T): bool,
+): Result<i64, ArrayError> {
+    let values = a.values();
+    if values.len == 0 {
+        return Err(ArrayError.EmptyArray(name));
+    }
+    let mut best = 0;
+    for i in 0..values.len {
+        let x = values[i];
+        if x != x {
+            return Ok(i);
+        }
+        if beats(x, values[best]) {
+            best = i;
+        }
+    }
+    Ok(best)
+}

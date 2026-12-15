@@ -63,6 +63,11 @@ public enum ArrayError {
      * result: the first in row-major order, when several failed.
      */
     DivisionByZero(i64[]),
+    /**
+     * A reduction with no value for an empty array, such as `max`, was given
+     * one. Holds the reduction's name.
+     */
+    EmptyArray(string),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -83,6 +88,7 @@ impl Display for ArrayError {
         .CantBroadcastTo(from, to) => "shape {from.debug()} can't be broadcast to {to.debug()}",
         .Overflow(index) => "arithmetic overflowed at index {index.debug()}",
         .DivisionByZero(index) => "division by zero at index {index.debug()}",
+        .EmptyArray(name) => "can't take the {name} of an empty array",
     };
 }
 

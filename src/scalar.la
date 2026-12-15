@@ -27,6 +27,25 @@ public interface Scalar {
     fun checked_mul(self, other: Self): Option<Self>;
     /** Returns `-self`, or `None` when it doesn't fit the type. */
     fun checked_neg(self): Option<Self>;
+    /**
+     * Adds up `values`, which `sum` uses, or gives the position where the
+     * running total stopped fitting. By default it adds in order; a type may
+     * add more accurately, as `f64` does.
+     */
+    fun add_up(values: Self[]): Result<Self, i64> {
+        let mut total = Self.zero();
+        for i in 0..values.len {
+            match total.checked_add(values[i]) {
+                .Some(next) => {
+                    total = next;
+                }
+                .None => {
+                    return Err(i);
+                }
+            }
+        }
+        Ok(total)
+    }
 }
 
 /** `0` and `1`, with Lugha's own checked arithmetic. */
@@ -53,6 +72,45 @@ impl Scalar for f64 {
     // Negation turns the sign bit, so `0.0` gives `-0.0`, as `0.0 - x`
     // wouldn't.
     fun checked_neg(self): Option<f64> = Some(-self);
+    // Adding in pairs keeps the rounding error small. Starting from 0.0
+    // makes a sum of negative zeros 0.0, as NumPy gives.
+    fun add_up(values: f64[]): Result<f64, i64> = Ok(0.0 + pairwise(values, 0, values.len));
+}
+
+// The sum of the `n` values from `start`, by NumPy's pairwise summation, so
+// that glowworm's float sums are NumPy's to the last bit: fewer than 8 values
+// are added in order; up to 128 go into 8 running totals combined in pairs;
+// above that, the values split near half, at a multiple of 8, and each half is
+// summed so.
+fun pairwise(values: f64[], start: i64, n: i64): f64 {
+    if n < 8 {
+        let mut total = -0.0;
+        for i in 0..n {
+            total = total + values[start + i];
+        }
+        return total;
+    }
+    if n <= 128 {
+        let mut r = [0.0; 8];
+        for j in 0..8 {
+            r[j] = values[start + j];
+        }
+        let mut i = 8;
+        while i < n - n % 8 {
+            for j in 0..8 {
+                r[j] = r[j] + values[start + i + j];
+            }
+            i = i + 8;
+        }
+        let mut total = r[0] + r[1] + (r[2] + r[3]) + (r[4] + r[5] + (r[6] + r[7]));
+        while i < n {
+            total = total + values[start + i];
+            i = i + 1;
+        }
+        return total;
+    }
+    let half = n / 2 - n / 2 % 8;
+    pairwise(values, start, half) + pairwise(values, start + half, n - half)
 }
 
 /**
@@ -72,6 +130,8 @@ public interface Float {
     fun floor(self): Self;
     /** The smallest whole number not below `self`, keeping the sign of zero. */
     fun ceil(self): Self;
+    /** `n` as this type, rounded to the nearest value it can hold; `mean` divides by it. */
+    fun from_i64(n: i64): Self;
 }
 
 impl Float for f64 {
@@ -80,6 +140,7 @@ impl Float for f64 {
     fun log(self): f64 = math.ln(self);
     fun floor(self): f64 = math.floor(self);
     fun ceil(self): f64 = math.ceil(self);
+    fun from_i64(n: i64): f64 = n.round<f64>();
 }
 
 /**

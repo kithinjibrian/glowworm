@@ -51,6 +51,7 @@ fun each_error_names_what_was_wrong() {
     );
     assert_eq("{gw.ArrayError.Overflow([1])}", "arithmetic overflowed at index [1]");
     assert_eq("{gw.ArrayError.DivisionByZero([1])}", "division by zero at index [1]");
+    assert_eq("{gw.ArrayError.EmptyArray("max")}", "can't take the max of an empty array");
 }
 
 // Makes an array where any kind of error may come back, as a caller's

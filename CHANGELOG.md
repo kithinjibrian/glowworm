@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Whole-array reductions:** `sum`, `prod`, `min`, `max`, `argmin`, `argmax` and, for floats, `mean` reduce every value of an array to one; `all` and `any` do so for a `bool` array. Float sums are NumPy's to the last bit. An empty array gives 0, 1, true and false from `sum`, `prod`, `all` and `any`, and an `EmptyArray` error from the rest; an integer total that stops fitting is an `Overflow`. **`Float` gained `from_i64`: a float type of your own must add it.** `Scalar` gained `add_up`, which has a default.
 - **Float functions:** `sqrt`, `exp`, `log` (natural), `floor` and `ceil` apply to every value of a float array, keeping its shape, with NaN and infinity where IEEE 754 gives them. **`Float` now declares these five methods: a float type of your own that implements it must add them.**
 - **Larger, smaller and clipping:** `maximum` and `minimum` take the larger or smaller of two number arrays value by value, broadcasting, and `clip(x, low, high)` holds `x` between two bounds, broadcasting all three. A NaN in any input gives NaN; where the bounds cross, `clip` gives `high`.
 - **Comparisons and choosing:** `equal`, `not_equal`, `less`, `less_equal`, `greater` and `greater_equal` compare two arrays value by value, broadcasting, into an array of `bool`, with NaN comparing as IEEE 754 says; `logical_and`, `logical_or`, `logical_xor` and `logical_not` combine such arrays; and `where(condition, x1, x2)` takes `x1`'s values where the condition holds and `x2`'s elsewhere, broadcasting all three.

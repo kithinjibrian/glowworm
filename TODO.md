@@ -2,7 +2,6 @@
 
 What's next, most pressing first. Each item is one PRP.
 
-- **Whole-array reductions:** `sum`, `prod`, `min`, `max`, `mean`, `argmin`, `argmax`, `all` and `any` over every value. Over an empty array `sum`, `prod`, `all` and `any` give the value that changes nothing; the others are an error. A float `sum` adds in pairs.
 - **Reductions along an axis:** the same functions along one axis, optionally keeping it as length 1.
 - **Transpose:** `permute_dims` and `matrix_transpose`.
 - **Joining arrays:** `concat` and `stack`.

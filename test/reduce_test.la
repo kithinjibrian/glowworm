@@ -1,0 +1,114 @@
+/** Tests for reducing a whole array to one value. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// A 1-D array of `values`.
+fun of<T>(values: T[]): gw.NdArray<T> = made(gw.from([values.len], values));
+
+// [[3, 1, 4], [1, 5, 9]].
+fun digits(): gw.NdArray<i64> = made(gw.from([2, 3], [3, 1, 4, 1, 5, 9]));
+
+// `n` floats between about -0.5 and 0.5, made by a formula NumPy can repeat
+// exactly: ((i · 7919) mod 1000 − 500) / 997.
+fun scattered(n: i64): gw.NdArray<f64> = of(
+    range(0, n).map(fun(i) = (i * 7919 % 1000 - 500).round<f64>() / 997.0).collect(),
+);
+
+@test
+fun each_reduction_on_a_2d_array() {
+    let m = digits();
+    assert_eq(made(gw.sum(m)), 23);
+    assert_eq(made(gw.prod(m)), 540);
+    assert_eq(made(gw.min(m)), 1);
+    assert_eq(made(gw.max(m)), 9);
+    assert_eq(made(gw.argmin(m)), 1);
+    assert_eq(made(gw.argmax(m)), 5);
+    assert_eq(made(gw.mean(made(gw.from([2, 2], [1.0, 2.0, 3.0, 6.0])))), 3.0);
+    let flags = made(gw.from([2, 2], [true, false, true, true]));
+    assert_eq(gw.all(flags), false);
+    assert_eq(gw.any(flags), true);
+    assert_eq(gw.all(made(gw.full([2, 2], true))), true);
+    assert_eq(gw.any(made(gw.full([2, 2], false))), false);
+}
+
+@test
+fun an_empty_array_gives_the_value_that_changes_nothing_or_an_error() {
+    let none = made(gw.zeros<i64>([0, 3]));
+    assert_eq(made(gw.sum(none)), 0);
+    assert_eq(made(gw.prod(none)), 1);
+    let no_flags = made(gw.full([0], true));
+    assert_eq(gw.all(no_flags), true);
+    assert_eq(gw.any(no_flags), false);
+    assert_eq(error_of(gw.min(none)), Some(gw.ArrayError.EmptyArray("min")));
+    assert_eq(error_of(gw.max(none)), Some(gw.ArrayError.EmptyArray("max")));
+    assert_eq(error_of(gw.argmin(none)), Some(gw.ArrayError.EmptyArray("argmin")));
+    assert_eq(error_of(gw.argmax(none)), Some(gw.ArrayError.EmptyArray("argmax")));
+    assert_eq(error_of(gw.mean(made(gw.zeros<f64>([0])))), Some(gw.ArrayError.EmptyArray("mean")));
+}
+
+@test
+fun a_0d_array_reduces_to_its_value() {
+    let none: i64[] = [];
+    let z = made(gw.from(none, [7]));
+    assert_eq(made(gw.sum(z)), 7);
+    assert_eq(made(gw.max(z)), 7);
+    assert_eq(made(gw.argmax(z)), 0);
+}
+
+@test
+fun integer_overflow_names_where_the_running_total_stopped_fitting() {
+    let big = made(gw.from([2, 2], [1, 2, i64.MAX, 4]));
+    assert_eq(error_of(gw.sum(big)), Some(gw.ArrayError.Overflow([1, 0])));
+    assert_eq(error_of(gw.prod(big)), Some(gw.ArrayError.Overflow([1, 0])));
+    // The total would fit again after -5, but it stopped fitting at [1].
+    assert_eq(error_of(gw.sum(of([i64.MAX, 1, -5]))), Some(gw.ArrayError.Overflow([1])));
+}
+
+@test
+fun a_float_sum_adds_in_pairs_as_numpy_does() {
+    // NumPy's sum of these 300; adding in order gives 0.15045135406218632.
+    assert_eq(made(gw.sum(scattered(300))), 0.15045135406218602);
+    // Below 8 values, pairs and order agree.
+    assert_eq(made(gw.sum(scattered(5))), 0.6920762286860581);
+}
+
+@test
+fun a_sum_of_negative_zeros_is_zero() {
+    assert_eq("{made(gw.sum(of([-0.0, -0.0])))}", "0.0");
+}
+
+@test
+fun nan_carries_through() {
+    let nan = 0.0 / 0.0;
+    let x = of([1.0, nan, -5.0, nan]);
+    assert_eq("{made(gw.min(x))}", "NaN");
+    assert_eq("{made(gw.max(x))}", "NaN");
+    assert_eq("{made(gw.sum(x))}", "NaN");
+    assert_eq(made(gw.argmin(x)), 1);
+    assert_eq(made(gw.argmax(x)), 1);
+}
+
+@test
+fun ties_give_the_first_position_and_the_later_value() {
+    assert_eq(made(gw.argmax(of([1, 7, 7, 2]))), 1);
+    assert_eq(made(gw.argmin(of([3, 1, 1]))), 1);
+    assert_eq("{made(gw.min(of([0.0, -0.0])))}", "-0.0");
+    assert_eq("{made(gw.min(of([-0.0, 0.0])))}", "0.0");
+    assert_eq("{made(gw.max(of([0.0, -0.0])))}", "-0.0");
+}
+
+@test
+fun mean_divides_the_sum_by_the_count() {
+    assert_eq(made(gw.mean(of([1.0, 2.0, 4.0]))), 2.3333333333333335);
+}

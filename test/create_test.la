@@ -113,6 +113,16 @@ fun a_callers_own_type_can_be_a_scalar() {
     assert_eq("{made(gw.zeros<Cents>([2]))}", "array([0c, 0c])");
 }
 
+@test
+fun a_callers_own_scalar_sums_with_the_default_add_up() {
+    let coins = made(
+        gw.from([3], [Cents { amount: 5 }, Cents { amount: 10 }, Cents { amount: 25 }]),
+    );
+    assert_eq("{made(gw.sum(coins))}", "40c");
+    let too_much = made(gw.from([2], [Cents { amount: i64.MAX }, Cents { amount: 1 }]));
+    assert_eq(error_of(gw.sum(too_much)), Some(gw.ArrayError.Overflow([1])));
+}
+
 // The values of a 1-D array, read with `get`.
 fun values_of<T>(a: gw.NdArray<T>): T[] {
     let mut values: T[] = [];

@@ -44,7 +44,7 @@ An array holds one type `T`, chosen when the program is compiled. There is no ru
 Lugha's own `Num` bound covers only its built-in number types and can't produce a zero or a one, so glowworm has its own interfaces:
 
 - **`Scalar`**: `zero()`, `one()`, and `checked_add`, `checked_sub`, `checked_mul` and `checked_neg` returning `Option`; checked division joins with `floor_divide`. Implemented for `i64` and `f64` first; other types when a use asks for them.
-- **`Float`**, beside it: `sqrt`, `exp`, `log`, `floor` and `ceil`, each following IEEE 754, which the float functions call; NaN checks and conversion from `i64`, which `mean` needs, join when `mean` does. A caller's own float type implements them all.
+- **`Float`**, beside it: `sqrt`, `exp`, `log`, `floor` and `ceil`, each following IEEE 754, which the float functions call, and `from_i64`, which `mean` divides by. A caller's own float type implements them all.
 
 **Integer arithmetic on values is checked.** Lugha panics on `i64` overflow and on integer division by zero, so an unchecked `sum` or `divide` would crash on values the caller passed, breaking rule 2. Integer operations go through `Scalar`'s checked forms and return an error naming the position that failed. Float operations need no check: they give `inf` or `NaN`, as IEEE 754 says. NumPy wraps integers silently instead; glowworm's rule is stricter.
 
@@ -74,6 +74,8 @@ Functions take the array API standard's names, revision 2025.12: `permute_dims`,
 ## Reductions
 
 Reductions (`sum`, `prod`, `min`, `max`, `mean`, `argmin`, `argmax`, `all`, `any`) work over the whole array or along one axis, and can keep the reduced axis as length 1. Over an empty array, `sum` gives 0, `prod` gives 1, `all` gives true and `any` false: each is the value that changes nothing. `min`, `max`, `argmin`, `argmax` and `mean` have no such value, so they return an error. NumPy gives `NaN` with a warning for `mean`; an error says what happened. `argmin` and `argmax` give the first position on a tie. A float `sum` adds in pairs, as NumPy does, to keep rounding error small.
+
+A **whole-array reduction takes the standard's name and gives a plain value**, not a 0-D array: `sum(a)` is a number. Lugha has no default arguments, so one function can't take an axis or not; **along an axis, the name gains `_axis`**: `sum_axis(a, axis, keep)`, as Rust ndarray names them. Floats are summed by NumPy's own pairwise method, so a float `sum` is NumPy's to the last bit. An integer `sum` or `prod` fails where its running total, in row-major order, stops fitting, even if a later value would bring it back: catching only totals that truly don't fit would need wider integers. `argmin` and `argmax` of a whole array give a row-major position, as the standard does.
 
 ## Printing
 
