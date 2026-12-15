@@ -4,7 +4,7 @@
  * Re-exports what callers may use; the work lives in the modules beside it.
  */
 public import array { NdArray, from };
-public import arith { add, divide, floor_divide, multiply, negative, subtract };
+public import arith { add, divide, floor_divide, multiply, negative, remainder, subtract };
 public import broadcast { broadcast_shapes, broadcast_to };
 public import compare {
     clip,

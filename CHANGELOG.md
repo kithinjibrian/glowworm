@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Integer remainder:** `remainder(a, b)` gives what `floor_divide` leaves, value by value and broadcasting, with the divisor's sign as Python's `%` gives it, so `floor_divide(a, b) * b + remainder(a, b)` is `a`. A zero divisor is a `DivisionByZero` error; `i64.MIN` by `-1` leaves `0`.
 - **Long printed lines wrap** at 75 characters as NumPy wraps them, rows continuing under their first value, and a shortened array's `shape=` moving to its own line when it doesn't fit.
 - **Float arrays print as NumPy prints them:** at most 8 decimals, points lined up, scientific notation when the values span too wide a range, and `nan` (not `NaN`), `inf` and `-0.` as NumPy writes them. Other arrays print as before. **To print an array of a type of your own, add `impl gw.Printable for T {}`.**
 - **Writing into part of an array:** `a.set_slice(items, values)` writes `values`, broadcast to the part's shape, into the part `slice(a, items)` would read, in place, as `set` writes one value. Every error is found before the first write, so a failed call changes nothing.

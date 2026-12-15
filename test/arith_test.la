@@ -203,3 +203,67 @@ fun floor_divide_of_empty_and_0d_arrays() {
     assert_eq(made(gw.floor_divide(e, ints_of([1, 2, 3]))).shape(), [0, 3]);
     assert_eq("{made(gw.floor_divide(scalar(-9), scalar(4)))}", "array(-3)");
 }
+
+@test
+fun remainder_takes_the_divisors_sign() {
+    let a = ints_of([7, -7, 7, -7]);
+    let b = ints_of([2, 2, -2, -2]);
+    assert_eq("{made(gw.remainder(a, b))}", "array([ 1,  1, -1, -1])");
+}
+
+@test
+fun remainder_of_an_exact_division_is_zero() {
+    assert_eq(
+        "{made(gw.remainder(ints_of([6, -6, 6, -6]), ints_of([3, 3, -3, -3])))}",
+        "array([0, 0, 0, 0])",
+    );
+}
+
+@test
+fun floor_divide_and_remainder_give_the_dividend_back() {
+    let a = ints_of([7, -7, 7, -7, 9, -1]);
+    let b = ints_of([2, 2, -2, -2, 4, 5]);
+    let whole = made(gw.multiply(made(gw.floor_divide(a, b)), b));
+    assert_eq("{made(gw.add(whole, made(gw.remainder(a, b))))}", "{a}");
+}
+
+@test
+fun remainder_broadcasts() {
+    assert_eq(
+        "{made(gw.remainder(made(gw.arange(0, 6, 1)), scalar(3)))}",
+        "array([0, 1, 2, 0, 1, 2])",
+    );
+    assert_eq(
+        "{made(gw.remainder(ints(), ints_of([4, 4, 4])))}",
+        "array([[1, 2, 3],\n       [0, 1, 2]])",
+    );
+}
+
+@test
+fun remainder_at_the_ends_of_i64() {
+    assert_eq("{made(gw.remainder(ints_of([i64.MIN]), ints_of([-1])))}", "array([0])");
+    assert_eq("{made(gw.remainder(ints_of([i64.MIN]), ints_of([3])))}", "array([1])");
+    assert_eq("{made(gw.remainder(ints_of([i64.MAX]), ints_of([-2])))}", "array([-1])");
+}
+
+@test
+fun remainder_refuses_a_zero_divisor() {
+    let a = ints_of([7, -7, 7, -7]);
+    assert_eq(
+        error_of(gw.remainder(a, ints_of([1, 0, 1, 1]))),
+        Some(gw.ArrayError.DivisionByZero([1])),
+    );
+    let ones = made(gw.ones<i64>([2, 2]));
+    assert_eq(error_of(gw.remainder(ones, scalar(0))), Some(gw.ArrayError.DivisionByZero([0, 0])));
+}
+
+@test
+fun remainder_shapes_empty_and_0d() {
+    assert_eq(
+        error_of(gw.remainder(ints(), ints_of([1, 2]))),
+        Some(gw.ArrayError.ShapeMismatch([2, 3], [2])),
+    );
+    let e = made(gw.zeros<i64>([0, 3]));
+    assert_eq(made(gw.remainder(e, ints_of([1, 2, 3]))).shape(), [0, 3]);
+    assert_eq("{made(gw.remainder(scalar(-9), scalar(4)))}", "array(3)");
+}

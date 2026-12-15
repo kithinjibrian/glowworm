@@ -70,7 +70,30 @@ public fun floor_divide<T: Scalar + Integer + Num>(
     a: NdArray<T>,
     b: NdArray<T>,
 ): Result<NdArray<T>, ArrayError> {
-    let outcomes = zip_with(a, b, fun(x, y) = floor_quotient(x, y))?;
+    all_quotients(zip_with(a, b, fun(x, y) = floor_quotient(x, y))?)
+}
+
+/**
+ * What is left after dividing `a` by `b` with `floor_divide`, value by
+ * value, broadcasting, for integers: zero or of the divisor's sign, as
+ * Python's `%` gives it, so `-7` by `2` leaves `1`; and
+ * `floor_divide(a, b) * b + remainder(a, b)` is `a`. `i64.MIN` by `-1`
+ * leaves `0`.
+ *
+ * Errors: `ShapeMismatch` when the shapes can't be broadcast together;
+ * `DivisionByZero` holding the first index, in row-major order, whose divisor
+ * is zero.
+ */
+public fun remainder<T: Scalar + Integer + Num>(
+    a: NdArray<T>,
+    b: NdArray<T>,
+): Result<NdArray<T>, ArrayError> = all_quotients(
+    zip_with(a, b, fun(x, y) = floor_remainder(x, y))?,
+);
+
+// The values of `outcomes` when every division worked, or the error of the
+// first, in row-major order, that didn't.
+fun all_quotients<T>(outcomes: NdArray<Quotient<T>>): Result<NdArray<T>, ArrayError> {
     let found = outcomes.values();
     let mut values: T[] = [];
     for position in 0..found.len {
@@ -87,7 +110,8 @@ public fun floor_divide<T: Scalar + Integer + Num>(
     Ok(trusted(outcomes.shape(), values))
 }
 
-// What dividing one value by another came to.
+// What dividing one value by another came to: a quotient or remainder that
+// fits, a divisor of zero, or a result that doesn't fit.
 enum Quotient<T> {
     Fits(T),
     ByZero,
@@ -119,6 +143,31 @@ fun floor_quotient<T: Scalar + Integer + Num>(x: T, y: T): Quotient<T> {
         return Quotient.Fits(rounded - T.one());
     }
     Quotient.Fits(rounded)
+}
+
+// What is left of `x` divided by `y`, with `y`'s sign. Lugha panics on
+// dividing by zero and on `i64.MIN % -1`, so both are caught first: every
+// integer divided by -1 leaves nothing.
+fun floor_remainder<T: Scalar + Integer + Num>(x: T, y: T): Quotient<T> {
+    let zero = T.zero();
+    if y == zero {
+        return Quotient.ByZero;
+    }
+    let by_minus_one = match zero.checked_sub(T.one()) {
+        .Some(minus_one) => y == minus_one,
+        .None => false,
+    };
+    if by_minus_one {
+        return Quotient.Fits(zero);
+    }
+    // Lugha's remainder has the dividend's sign; when that isn't the
+    // divisor's, adding the divisor gives it. The two have opposite signs,
+    // so adding can't overflow.
+    let left = x % y;
+    if left != zero && left < zero != y < zero {
+        return Quotient.Fits(left + y);
+    }
+    Quotient.Fits(left)
 }
 
 // The values of `results` when every one fit, or `Overflow` at the index of
