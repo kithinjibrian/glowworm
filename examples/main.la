@@ -1,9 +1,11 @@
 /**
  * A tour of glowworm: making arrays, slicing them, working on them value by
- * value, picking and writing parts of them, reducing them and multiplying
- * them. Run it with `lughac run examples/main.la`.
+ * value, picking and writing parts of them, reducing, sorting and searching
+ * them, drawing random ones, writing them as CSV and multiplying them. Run it
+ * with `lughac run examples/main.la`.
  */
 import glowworm as gw;
+import std.random;
 
 fun main(console: Console) {
     match tour(console) {
@@ -69,6 +71,27 @@ fun tour(console: Console): Result<i64, gw.ArrayError> {
     console.println("row means = {gw.mean_axis(gw.map(m, fun(v) = v.round<f64>()), 1, false)?}");
     let cube = gw.reshape(gw.arange(0, 24, 1)?, [2, 3, 4])?;
     console.println("sums of cube over axes 0 and 2 = {gw.sum_axes(cube, [0, 2], false)?}");
+
+    // Random arrays come from a generator the caller seeds, so every run of
+    // the tour prints the same ones.
+    let mut rng = random.seeded(42);
+    let dice = gw.integers(mut rng, 1, 7, [10])?;
+    console.println("ten dice rolls = {dice}");
+    console.println("normal(0, 1) =\n{gw.normal(mut rng, 0.0, 1.0, [2, 3])?}");
+
+    // Sorting and searching: sorted rolls, the order that sorts them, where
+    // a 3 and a 6 would first go among them, and how often each face came up.
+    let sorted = gw.sort(dice, 0, false)?;
+    console.println("sorted = {sorted}, argsort = {gw.argsort(dice, 0, false)?}");
+    console.println(
+        "a 3 and a 6 would go at {gw.searchsorted(sorted, gw.from([2], [3, 6])?, gw.Side.Left)?}",
+    );
+    let faces = gw.unique_counts(dice);
+    console.println("faces {faces.values} came up {faces.counts} times");
+
+    // CSV text, and back. Reading and writing the file is the caller's.
+    let csv = gw.to_csv(gw.slice(m, [gw.Slice.Range(0, 2, 1)])?)?;
+    console.println("m[:2] as CSV:\n{csv}read back =\n{gw.from_csv<i64>(csv)?}");
 
     // Reordering and joining. Slices, transposes, reshapes and broadcasts
     // share their values with the array they come from, copying nothing.
