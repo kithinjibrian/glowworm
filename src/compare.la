@@ -1,10 +1,8 @@
 /**
  * Comparing arrays value by value into arrays of `bool`, combining those with
- * and, or, xor and not, and choosing between two arrays with one. Shapes are
- * broadcast, and NaN compares as IEEE 754 says.
- *
- * Doesn't take the larger or smaller of two values: `maximum` and `minimum`
- * live elsewhere.
+ * and, or, xor and not, choosing between two arrays with one, and taking the
+ * larger or smaller of two values. Shapes are broadcast, and NaN compares as
+ * IEEE 754 says.
  */
 
 import array { NdArray, trusted };
@@ -107,4 +105,59 @@ public fun where<T>(
         fun(i) = if cv[from_c[i]] { v1[from_1[i]] } else { v2[from_2[i]] },
     ).collect();
     Ok(trusted(shape, values))
+}
+
+/**
+ * Takes, value by value, the larger of `a` and `b`, broadcasting, for
+ * numbers. A NaN on either side gives NaN; of two equal values, the second
+ * is taken, so `0.0` and `-0.0` give `-0.0`.
+ *
+ * Errors: `ShapeMismatch` when the shapes can't be broadcast together.
+ */
+public fun maximum<T: Num>(a: NdArray<T>, b: NdArray<T>): Result<NdArray<T>, ArrayError> = zip_with(
+    a,
+    b,
+    fun(x, y) = larger(x, y),
+);
+
+/**
+ * Takes, value by value, the smaller of `a` and `b`, as `maximum` takes the
+ * larger: NaN wins, and of two equal values the second is taken.
+ *
+ * Errors: as `maximum`.
+ */
+public fun minimum<T: Num>(a: NdArray<T>, b: NdArray<T>): Result<NdArray<T>, ArrayError> = zip_with(
+    a,
+    b,
+    fun(x, y) = smaller(x, y),
+);
+
+/**
+ * Holds each value of `x` between `low` and `high`: raised to `low`, then
+ * lowered to `high`, with all three shapes broadcast together. Where `low`
+ * is above `high`, the result is `high`. A NaN in any of the three gives NaN.
+ *
+ * Errors: `ShapeMismatch` when the shapes can't be broadcast together.
+ */
+public fun clip<T: Num>(
+    x: NdArray<T>,
+    low: NdArray<T>,
+    high: NdArray<T>,
+): Result<NdArray<T>, ArrayError> = minimum(maximum(x, low)?, high);
+
+// A value is NaN exactly when it doesn't equal itself; for integers that is
+// never so. The NaN tests come first because `<` and `>` are false with NaN,
+// which would otherwise drop a NaN in `x`.
+fun larger<T: Num>(x: T, y: T): T {
+    if x != x || y != y {
+        return if x != x { x } else { y };
+    }
+    if x > y { x } else { y }
+}
+
+fun smaller<T: Num>(x: T, y: T): T {
+    if x != x || y != y {
+        return if x != x { x } else { y };
+    }
+    if x < y { x } else { y }
 }

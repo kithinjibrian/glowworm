@@ -138,3 +138,98 @@ fun empty_and_0d_shapes_carry_through() {
     assert_eq("{made(gw.equal(scalar(1), scalar(1)))}", "array(true)");
     assert_eq("{made(gw.where(scalar(true), scalar(1), scalar(2)))}", "array(1)");
 }
+
+// The values of `a`, printed: NaN can't be compared with assert_eq.
+fun shown<T: Display>(a: gw.NdArray<T>): string = "{a}";
+
+@test
+fun maximum_and_minimum_of_integers_and_floats() {
+    let a = of([1, 5, 3, 7]);
+    let b = of([4, 5, 6, 2]);
+    assert_eq(values_of(made(gw.maximum(a, b))), [4, 5, 6, 7]);
+    assert_eq(values_of(made(gw.minimum(a, b))), [1, 5, 3, 2]);
+    let x = of([1.5, -2.0]);
+    let y = of([0.5, 3.0]);
+    assert_eq(values_of(made(gw.maximum(x, y))), [1.5, 3.0]);
+    assert_eq(values_of(made(gw.minimum(x, y))), [0.5, -2.0]);
+}
+
+@test
+fun maximum_and_minimum_broadcast() {
+    let a = of([1, 5, 3, 7]);
+    assert_eq(values_of(made(gw.maximum(a, scalar(4)))), [4, 5, 4, 7]);
+    let col = made(gw.from([2, 1], [1, 2]));
+    let row = of([0, 1, 2]);
+    assert_eq(shown(made(gw.minimum(col, row))), "array([[0, 1, 1],\n       [0, 1, 2]])");
+}
+
+@test
+fun maximum_and_minimum_keep_nan() {
+    let nan = 0.0 / 0.0;
+    let a = of([nan, 1.0, 1.0, nan]);
+    let b = of([1.0, nan, 2.0, nan]);
+    assert_eq(shown(made(gw.maximum(a, b))), "array([NaN, NaN, 2.0, NaN])");
+    assert_eq(shown(made(gw.minimum(a, b))), "array([NaN, NaN, 1.0, NaN])");
+}
+
+@test
+fun equal_values_give_the_second() {
+    let neg = scalar(-0.0);
+    let pos = scalar(0.0);
+    assert_eq(shown(made(gw.maximum(neg, pos))), "array(0.0)");
+    assert_eq(shown(made(gw.maximum(pos, neg))), "array(-0.0)");
+    assert_eq(shown(made(gw.minimum(neg, pos))), "array(0.0)");
+    assert_eq(shown(made(gw.minimum(pos, neg))), "array(-0.0)");
+}
+
+@test
+fun clip_holds_values_between_the_bounds() {
+    let x = of([-2, 0, 5, 9]);
+    assert_eq(values_of(made(gw.clip(x, scalar(0), scalar(6)))), [0, 0, 5, 6]);
+    assert_eq(values_of(made(gw.clip(x, of([-3, 1, 1, 1]), of([0, 2, 9, 8])))), [-2, 1, 5, 8]);
+    let low = made(gw.from([2, 3], [0, 0, 0, 2, 2, 2]));
+    assert_eq(
+        shown(made(gw.clip(of([1, 3, 5]), low, scalar(4)))),
+        "array([[1, 3, 4],\n       [2, 3, 4]])",
+    );
+}
+
+@test
+fun clip_with_crossed_bounds_gives_the_upper() {
+    let x = of([1, 5, 9]);
+    assert_eq(values_of(made(gw.clip(x, scalar(6), scalar(2)))), [2, 2, 2]);
+}
+
+@test
+fun clip_keeps_nan_from_any_input() {
+    let nan = 0.0 / 0.0;
+    assert_eq(shown(made(gw.clip(of([nan, 1.0]), scalar(0.0), scalar(2.0)))), "array([NaN, 1.0])");
+    assert_eq(
+        shown(made(gw.clip(of([1.0, 1.0]), of([nan, 0.0]), scalar(2.0)))),
+        "array([NaN, 1.0])",
+    );
+    assert_eq(
+        shown(made(gw.clip(of([1.0, 1.0]), scalar(0.0), of([2.0, nan])))),
+        "array([1.0, NaN])",
+    );
+}
+
+@test
+fun maximum_minimum_and_clip_refuse_shapes_that_dont_broadcast() {
+    let a = of([1, 5, 3, 7]);
+    let three = of([0, 0, 0]);
+    let mismatch = Some(gw.ArrayError.ShapeMismatch([4], [3]));
+    assert_eq(error_of(gw.maximum(a, three)), mismatch);
+    assert_eq(error_of(gw.minimum(a, three)), mismatch);
+    assert_eq(error_of(gw.clip(a, three, scalar(6))), mismatch);
+    assert_eq(error_of(gw.clip(a, scalar(0), three)), mismatch);
+}
+
+@test
+fun maximum_minimum_and_clip_keep_empty_and_0d_shapes() {
+    let e = made(gw.zeros<i64>([0, 2]));
+    assert_eq(made(gw.maximum(e, scalar(1))).shape(), [0, 2]);
+    assert_eq(made(gw.minimum(e, e)).shape(), [0, 2]);
+    assert_eq(made(gw.clip(e, scalar(0), scalar(1))).shape(), [0, 2]);
+    assert_eq(shown(made(gw.clip(scalar(9), scalar(0), scalar(6)))), "array(6)");
+}

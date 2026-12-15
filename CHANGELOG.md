@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Larger, smaller and clipping:** `maximum` and `minimum` take the larger or smaller of two number arrays value by value, broadcasting, and `clip(x, low, high)` holds `x` between two bounds, broadcasting all three. A NaN in any input gives NaN; where the bounds cross, `clip` gives `high`.
 - **Comparisons and choosing:** `equal`, `not_equal`, `less`, `less_equal`, `greater` and `greater_equal` compare two arrays value by value, broadcasting, into an array of `bool`, with NaN comparing as IEEE 754 says; `logical_and`, `logical_or`, `logical_xor` and `logical_not` combine such arrays; and `where(condition, x1, x2)` takes `x1`'s values where the condition holds and `x2`'s elsewhere, broadcasting all three.
 - **Integer division:** `floor_divide(a, b)` divides integer arrays (the new `Integer` interface) value by value, broadcasting, rounding down as Python and NumPy do, so `-7` by `2` is `-4`. A zero divisor is a `DivisionByZero` error and `i64.MIN` by `-1` an `Overflow`, each naming its index.
 - **Fix: `negative` gave `0.0` for `0.0`,** where IEEE 754, NumPy and `-a` give `-0.0`. **`Scalar` gained `checked_neg`: a type of your own that implements it must add it.**

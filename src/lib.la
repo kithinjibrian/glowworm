@@ -7,6 +7,7 @@ public import array { NdArray, from };
 public import arith { add, divide, floor_divide, multiply, negative, subtract };
 public import broadcast { broadcast_shapes, broadcast_to };
 public import compare {
+    clip,
     equal,
     greater,
     greater_equal,
@@ -16,6 +17,8 @@ public import compare {
     logical_not,
     logical_or,
     logical_xor,
+    maximum,
+    minimum,
     not_equal,
     where,
 };
