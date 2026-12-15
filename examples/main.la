@@ -26,9 +26,16 @@ fun tour(console: Console): Result<i64, gw.ArrayError> {
     console.println("m[1:, ::2] =\n{corners}");
     console.println("m[..., -1] = {gw.slice(m, [gw.Slice.Ellipsis, gw.Slice.At(-1)])?}");
 
-    // Arithmetic broadcasts: each row of m plus [100, 200, 300, 400].
-    let shifted = gw.add(m, gw.from([4], [100, 200, 300, 400])?)?;
-    console.println("m + [100, 200, 300, 400] =\n{shifted}");
+    // Arithmetic broadcasts: each row of m plus [100, 200, 300, 400]. The
+    // operators panic on shapes that don't fit; gw.add and the other named
+    // functions return the error instead.
+    let hundreds = gw.from([4], [100, 200, 300, 400])?;
+    console.println("m + [100, 200, 300, 400] =\n{m + hundreds}");
+    console.println("m * m - 1 =\n{m * m - 1}");
+    match gw.add(m, gw.from([3], [1, 2, 3])?) {
+        .Ok(_) => {}
+        .Err(e) => console.println("gw.add(m, [1, 2, 3]) fails: {e}"),
+    }
 
     // Floats get operators and functions.
     let x = gw.linspace(0.0, 1.0, 5)?;
@@ -46,7 +53,7 @@ fun tour(console: Console): Result<i64, gw.ArrayError> {
 
     // Long rows wrap at 75 characters, as NumPy prints them.
     console.println(
-        "arange(0, 30) * 1000 =\n{gw.multiply(gw.arange(0, 30, 1)?, gw.full([], 1000)?)?}",
+        "arange(0, 30) * 1000 =\n{gw.arange(0, 30, 1)? * 1000}",
     );
 
     // Comparing and choosing: the odd values of m, else 0.
