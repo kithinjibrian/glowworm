@@ -1,0 +1,128 @@
+/**
+ * CSV text: arrays of numbers written as lines of values separated by
+ * commas, and read back, as NumPy's `savetxt` and `loadtxt` do with
+ * `delimiter=","`. No file is touched: the caller reads and writes the text.
+ */
+
+import array { NdArray, from };
+import error { ArrayError };
+
+/**
+ * An element type whose values can be read from text, as CSV holds them.
+ * Implemented for `i64` and `f64`; a caller's own number type may join in.
+ */
+public interface FromText: Display {
+    /**
+     * The value `text` writes, or `None` when it isn't one. Spaces around it
+     * are ignored, and it may start with `+`.
+     */
+    fun from_text(text: string): Option<Self>;
+}
+
+/** Whole numbers, as Lugha writes them, with an optional `+`. */
+impl FromText for i64 {
+    fun from_text(text: string): Option<i64> = parse_i64(unsigned_plus(text.trim()));
+}
+
+/**
+ * Floats as Lugha or Python write them, with an optional `+`; and `nan`,
+ * `inf` and `infinity` in any case, with a sign, which other tools write and
+ * Lugha's own `parse_f64` doesn't read.
+ */
+impl FromText for f64 {
+    fun from_text(text: string): Option<f64> {
+        let trimmed = text.trim();
+        let negative = trimmed.starts_with("-");
+        let body = if negative || trimmed.starts_with("+") {
+            trimmed.slice(1, trimmed.len)
+        } else {
+            trimmed
+        };
+        let word = body.to_lower();
+        if word == "nan" {
+            return Some(0.0 / 0.0);
+        }
+        if word == "inf" || word == "infinity" {
+            return Some(if negative { -1.0 / 0.0 } else { 1.0 / 0.0 });
+        }
+        parse_f64(unsigned_plus(trimmed))
+    }
+}
+
+// `text` without a leading `+`, which Lugha's parsers refuse.
+fun unsigned_plus(text: string): string = if text.starts_with("+") {
+    text.slice(1, text.len)
+} else {
+    text
+};
+
+/**
+ * `a` as CSV text, laid out as NumPy's `savetxt(…, delimiter=",")` lays it
+ * out: a 2-D array one line per row, its values separated by `,`; a 1-D array
+ * one value per line. Every line ends with `\n`. Each value is written as its
+ * `Display` writes it, which for a float is the shortest text that reads back
+ * to it, so `from_csv` reads the array back exactly.
+ *
+ * Errors: `NotCsvShape` when `a` hasn't one or two axes.
+ */
+public fun to_csv<T: FromText>(a: NdArray<T>): Result<string, ArrayError> {
+    let shape = a.shape();
+    if shape.len != 1 && shape.len != 2 {
+        return Err(ArrayError.NotCsvShape(shape));
+    }
+    let width = if shape.len == 2 { shape[1] } else { 1 };
+    let values = a.values();
+    let mut text = "";
+    let mut start = 0;
+    while start < values.len {
+        let row = range(start, start + width).map(fun(i) = "{values[i]}").collect();
+        text = text + row.join(",") + "\n";
+        start = start + width;
+    }
+    Ok(text)
+}
+
+/**
+ * The table in CSV `text`, as `[lines, values per line]`: always 2-D, so a
+ * single row is `[1, n]` and text with no values `[0, 0]`. Values are
+ * separated by `,`, and lines by `\n` or `\r\n`. Blank lines, and lines
+ * whose first character past any spaces is `#`, are skipped, as NumPy's
+ * `loadtxt` skips them. Each value is read by `T.from_text`.
+ *
+ * Errors, with lines and columns counted from 1 among all the text's lines:
+ * `CantParse` for a value `T` can't read; `RaggedLine` for a line with a
+ * different number of values than the first.
+ */
+public fun from_csv<T: FromText>(text: string): Result<NdArray<T>, ArrayError> {
+    let lines = text.split("\n");
+    let mut values: T[] = [];
+    let mut rows = 0;
+    let mut width = 0;
+    for i in 0..lines.len {
+        let line = if lines[i].ends_with("\r") {
+            lines[i].slice(0, lines[i].len - 1)
+        } else {
+            lines[i]
+        };
+        let bare = line.trim();
+        if bare == "" || bare.starts_with("#") {
+            continue;
+        }
+        let fields = line.split(",");
+        if rows == 0 {
+            width = fields.len;
+        } else if fields.len != width {
+            return Err(ArrayError.RaggedLine(i + 1, fields.len, width));
+        }
+        for j in 0..fields.len {
+            match T.from_text(fields[j]) {
+                .Some(value) => values.push(value),
+                .None => {
+                    return Err(ArrayError.CantParse(fields[j].trim(), i + 1, j + 1));
+                }
+            }
+        }
+        rows = rows + 1;
+    }
+    from([rows, width], values)
+}

@@ -23,6 +23,7 @@ public import compare {
     where,
 };
 public import create { arange, eye, full, full_like, linspace, ones, ones_like, zeros, zeros_like };
+public import csv { FromText, from_csv, to_csv };
 public import elementwise { map, zip_with };
 public import error { ArrayError };
 public import math {

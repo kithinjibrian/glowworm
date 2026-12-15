@@ -112,6 +112,20 @@ public enum ArrayError {
     CantMask(i64[], i64[]),
     /** An array that must have exactly one axis doesn't. Holds its shape. */
     NotOneAxis(i64[]),
+    /**
+     * A value in CSV text isn't one the element type can read. Holds the
+     * value's text, its line and its column, both counted from 1, the line
+     * among all the text's lines.
+     */
+    CantParse(string, i64, i64),
+    /**
+     * A line of CSV text has a different number of values than the first.
+     * Holds the line, counted from 1, its number of values, then the
+     * first's.
+     */
+    RaggedLine(i64, i64, i64),
+    /** An array written as CSV doesn't have one or two axes. Holds its shape. */
+    NotCsvShape(i64[]),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -141,6 +155,9 @@ impl Display for ArrayError {
         .TooManyIndices(count, shape) => "{count} indexes are too many for shape {shape.debug()}",
         .InnerLengthsDiffer(a, b) => "shapes {a.debug()} and {b.debug()} have different inner lengths",
         .AtOutOfRange(position, axis, shape) => "index {position} is out of range for axis {axis} of shape {shape.debug()}",
+        .CantParse(text, line, column) => "\"{text}\" at line {line}, column {column} isn't a number",
+        .RaggedLine(line, found, expected) => "line {line} has {found} values where the first has {expected}",
+        .NotCsvShape(shape) => "shape {shape.debug()} needs one or two axes to be written as CSV",
         .NotOneAxis(shape) => "shape {shape.debug()} must have exactly one axis",
         .CantMask(mask, shape) => "a mask of shape {mask.debug()} doesn't match the leading axes of shape {shape.debug()}",
     };

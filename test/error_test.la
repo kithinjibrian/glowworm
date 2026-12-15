@@ -80,6 +80,12 @@ fun each_error_names_what_was_wrong() {
         "a mask of shape [2] doesn't match the leading axes of shape [3, 4]",
     );
     assert_eq("{gw.ArrayError.NotOneAxis([2, 2])}", "shape [2, 2] must have exactly one axis");
+    assert_eq("{gw.ArrayError.CantParse("x", 3, 2)}", "\"x\" at line 3, column 2 isn't a number");
+    assert_eq("{gw.ArrayError.RaggedLine(2, 1, 3)}", "line 2 has 1 values where the first has 3");
+    assert_eq(
+        "{gw.ArrayError.NotCsvShape([])}",
+        "shape [] needs one or two axes to be written as CSV",
+    );
 }
 
 // Makes an array where any kind of error may come back, as a caller's
