@@ -58,6 +58,15 @@ fun each_error_names_what_was_wrong() {
     );
     assert_eq("{gw.ArrayError.TooFewAxes(2, [3])}", "shape [3] has fewer than 2 axes");
     assert_eq("{gw.ArrayError.NoArrays}", "there are no arrays to join");
+    assert_eq("{gw.ArrayError.TwoEllipses}", "a slice can have only one ellipsis");
+    assert_eq(
+        "{gw.ArrayError.TooManyIndices(3, [3, 4])}",
+        "3 indexes are too many for shape [3, 4]",
+    );
+    assert_eq(
+        "{gw.ArrayError.AtOutOfRange(3, 0, [3, 4])}",
+        "index 3 is out of range for axis 0 of shape [3, 4]",
+    );
     assert_eq(
         "{gw.ArrayError.CantJoin([2, 3], [2, 2])}",
         "shapes [2, 3] and [2, 2] can't be joined",

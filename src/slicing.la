@@ -1,0 +1,193 @@
+/**
+ * Reading part of an array, one item per axis, by Python's rules: a
+ * position, a stretch, all of an axis, a new axis of length 1, or an
+ * ellipsis for every axis not named. The values read are copied.
+ *
+ * Doesn't write into part of an array, and doesn't pick by lists of
+ * positions or by masks.
+ */
+
+import array { NdArray, trusted };
+import error { ArrayError };
+
+/**
+ * One item of a slice, saying what to take from an axis, as one entry
+ * between Python's brackets does.
+ */
+public enum Slice {
+    /** One position, a negative one counting from the end; the axis is dropped. */
+    At(i64),
+    /**
+     * The positions from `start` towards `stop`, not including it, by `step`,
+     * as Python's `start:stop:step` gives them: negative bounds count from
+     * the end, and bounds past either end are clipped, so `i64.MAX` and
+     * `i64.MIN` stand for the open bounds: `Range(1, i64.MAX, 1)` is `1:`,
+     * `Range(-1, i64.MIN, -1)` is `::-1`. A stretch that goes nowhere is
+     * empty.
+     */
+    Range(i64, i64, i64),
+    /** Every position of the axis, as `:` gives. */
+    All,
+    /** A new axis of length 1 here, as `None` gives; it names none of the array's axes. */
+    NewAxis,
+    /** As many `All` as the axes no other item names, as `...` gives; at most one per slice. */
+    Ellipsis,
+} with Eq
+
+/**
+ * The part of `a` that `items` name, one item per axis from the first; axes
+ * left over are kept whole. The result's axes are, in order, one for each
+ * `Range` or `All`, those an `Ellipsis` stands for, and each `NewAxis`.
+ * `At` on every axis gives a 0-D array.
+ *
+ * Errors: `TwoEllipses` for more than one `Ellipsis`; `TooManyIndices` when
+ * more items name an axis than `a` has; `AtOutOfRange` holding the first
+ * `At` outside its axis, the axis and the shape; `ZeroStep` for a `Range`
+ * with a step of 0.
+ */
+public fun slice<T>(a: NdArray<T>, items: Slice[]): Result<NdArray<T>, ArrayError> {
+    let shape = a.shape();
+    let expanded = expand(items, shape)?;
+    // For each of a's axes, the positions to read; and the result's shape.
+    let mut picks: i64[][] = [];
+    let mut result: i64[] = [];
+    let mut axis = 0;
+    for item of expanded {
+        match item {
+            .At(position) => {
+                let length = shape[axis];
+                let at = if position < 0 { position + length } else { position };
+                if at < 0 || at >= length {
+                    return Err(ArrayError.AtOutOfRange(position, axis, shape));
+                }
+                picks.push([at]);
+                axis = axis + 1;
+            }
+            .Range(start, stop, step) => {
+                if step == 0 {
+                    return Err(ArrayError.ZeroStep(start, stop));
+                }
+                let positions = stretch(start, stop, step, shape[axis]);
+                result.push(positions.len);
+                picks.push(positions);
+                axis = axis + 1;
+            }
+            .All => {
+                result.push(shape[axis]);
+                picks.push(range(0, shape[axis]).collect());
+                axis = axis + 1;
+            }
+            .NewAxis => result.push(1),
+            .Ellipsis => {}
+        }
+    }
+    Ok(trusted(result, read(a.values(), shape, picks)))
+}
+
+// `items` with the `Ellipsis` replaced by the `All`s it stands for, and
+// `All`s added for the axes left over at the end.
+fun expand(items: Slice[], shape: i64[]): Result<Slice[], ArrayError> {
+    let mut ellipses = 0;
+    let mut naming = 0;
+    for item of items {
+        match item {
+            .Ellipsis => {
+                ellipses = ellipses + 1;
+            }
+            .NewAxis => {}
+            _ => {
+                naming = naming + 1;
+            }
+        }
+    }
+    if ellipses > 1 {
+        return Err(ArrayError.TwoEllipses);
+    }
+    if naming > shape.len {
+        return Err(ArrayError.TooManyIndices(naming, shape));
+    }
+    let missing = shape.len - naming;
+    let mut expanded: Slice[] = [];
+    for item of items {
+        if item == Slice.Ellipsis {
+            for _ in 0..missing {
+                expanded.push(Slice.All);
+            }
+        } else {
+            expanded.push(item);
+        }
+    }
+    if ellipses == 0 {
+        for _ in 0..missing {
+            expanded.push(Slice.All);
+        }
+    }
+    Ok(expanded)
+}
+
+// The positions `start:stop:step` gives on an axis of `length`, as Python's
+// `slice.indices` works them out. The bounds are brought within the axis
+// before any other arithmetic, so none of it can overflow.
+fun stretch(start: i64, stop: i64, step: i64, length: i64): i64[] {
+    let first = clip(start, step, length);
+    let last = clip(stop, step, length);
+    // `-step` would overflow for `i64.MIN`, so the count divides by `step`
+    // and turns the sign after; truncating division makes the two the same.
+    let count = if step > 0 {
+        if first < last { (last - first - 1) / step + 1 } else { 0 }
+    } else if last < first {
+        -((first - last - 1) / step) + 1
+    } else {
+        0
+    };
+    range(0, count).map(fun(k) = first + k * step).collect()
+}
+
+// A bound counted from the end when negative, then clipped to the axis:
+// to `0 ..= length` walking forward, `-1 ..= length - 1` walking back.
+fun clip(bound: i64, step: i64, length: i64): i64 {
+    if bound < 0 {
+        let from_end = bound + length;
+        if from_end < 0 { if step < 0 { -1 } else { 0 } } else { from_end }
+    } else if bound >= length {
+        if step < 0 { length - 1 } else { length }
+    } else {
+        bound
+    }
+}
+
+// The values at every combination of `picks`, one list of positions per axis
+// of `shape`, in row-major order: an odometer over the lists, last fastest.
+fun read<T>(values: T[], shape: i64[], picks: i64[][]): T[] {
+    let mut total = 1;
+    for positions of picks {
+        total = total * positions.len;
+    }
+    let mut taken: T[] = [];
+    if total == 0 {
+        return taken;
+    }
+    let mut strides = [1; shape.len];
+    for i in 0..shape.len - 1 {
+        let axis = shape.len - 2 - i;
+        strides[axis] = strides[axis + 1] * shape[axis + 1];
+    }
+    let mut index = [0; picks.len];
+    for _ in 0..total {
+        let mut offset = 0;
+        for axis in 0..picks.len {
+            offset = offset + picks[axis][index[axis]] * strides[axis];
+        }
+        taken.push(values[offset]);
+        let mut axis = picks.len - 1;
+        while axis >= 0 {
+            index[axis] = index[axis] + 1;
+            if index[axis] < picks[axis].len {
+                break;
+            }
+            index[axis] = 0;
+            axis = axis - 1;
+        }
+    }
+    taken
+}

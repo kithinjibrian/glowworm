@@ -63,7 +63,7 @@ Arithmetic is named functions returning a `Result`: `add(a, b)`, `subtract`, `mu
 Lugha can't overload `a[i]` on a struct, so values are read and written with methods:
 
 - **`get(index)` and `set(index, value)`** take one index per axis. A negative index counts from the end. A wrong number of indexes, or an index out of range, is an error.
-- **`slice(a, [..])`** takes one small value per axis: `at(i)` picks one position and drops the axis, `range(start, stop, step)` keeps a stretch of it, `all()` keeps all of it, `new_axis()` adds an axis of length 1, and one `ellipsis()` stands for every axis not named.
+- **`slice(a, [..])`** takes one small value per axis, a variant of the enum `Slice`: `At(i)` picks one position and drops the axis, `Range(start, stop, step)` keeps a stretch of it, `All` keeps all of it, `NewAxis` adds an axis of length 1, and one `Ellipsis` stands for every axis not named. Axes left over are kept whole. They are an enum's variants rather than functions because `all` is already a reduction and a function named `range` would hide Lugha's own; so a caller writes `gw.Slice.At(1)`. Python's open bounds are written with the extremes, which clipping turns into the ends: `Range(1, i64.MAX, 1)` is `1:`, `Range(-1, i64.MIN, -1)` is `::-1`. `At` on every axis gives a 0-D array; `get` gives a value.
 
 Slices follow **Python's rules**, which the array API standard uses: stops are exclusive, bounds outside the axis clip to it, and a negative step walks backwards with Python's defaults. A step of 0 is an error. Rust ndarray applies the step after the range instead, so `1..3` with step `-1` gives `[2, 1]` where Python gives nothing; glowworm follows Python because most users will have learned slicing there.
 

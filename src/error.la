@@ -86,6 +86,18 @@ public enum ArrayError {
      * array's shape and the other's.
      */
     CantJoin(i64[], i64[]),
+    /** A slice had more than one ellipsis. */
+    TwoEllipses,
+    /**
+     * A slice named more axes than the array has. Holds the number named
+     * and the shape.
+     */
+    TooManyIndices(i64, i64[]),
+    /**
+     * A slice's position was outside its axis. Holds the position as given,
+     * the axis and the shape.
+     */
+    AtOutOfRange(i64, i64, i64[]),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -111,6 +123,9 @@ impl Display for ArrayError {
         .TooFewAxes(needed, shape) => "shape {shape.debug()} has fewer than {needed} axes",
         .NoArrays => "there are no arrays to join",
         .CantJoin(first, other) => "shapes {first.debug()} and {other.debug()} can't be joined",
+        .TwoEllipses => "a slice can have only one ellipsis",
+        .TooManyIndices(count, shape) => "{count} indexes are too many for shape {shape.debug()}",
+        .AtOutOfRange(position, axis, shape) => "index {position} is out of range for axis {axis} of shape {shape.debug()}",
     };
 }
 

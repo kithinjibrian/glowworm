@@ -41,3 +41,4 @@ public import reduce_axis {
     sum_axis,
 };
 public import scalar { Float, Integer, Scalar };
+public import slicing { Slice, slice };
