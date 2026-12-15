@@ -4,7 +4,7 @@
  * Re-exports what callers may use; the work lives in the modules beside it.
  */
 public import array { NdArray, from };
-public import arith { add, divide, floor_divide, multiply, negative, remainder, subtract };
+public import arith { abs, add, divide, floor_divide, multiply, negative, remainder, subtract };
 public import broadcast { broadcast_shapes, broadcast_to };
 public import compare {
     clip,
@@ -25,7 +25,22 @@ public import compare {
 public import create { arange, eye, full, full_like, linspace, ones, ones_like, zeros, zeros_like };
 public import elementwise { map, zip_with };
 public import error { ArrayError };
-public import math { ceil, exp, floor, log, sqrt };
+public import math {
+    atan,
+    atan2,
+    ceil,
+    cos,
+    exp,
+    floor,
+    log,
+    log10,
+    pow,
+    round,
+    sin,
+    sqrt,
+    tan,
+    trunc,
+};
 public import join { concat, stack };
 public import linalg { matmul, vecdot };
 public import manip { expand_dims, flatten, matrix_transpose, permute_dims, reshape, squeeze };

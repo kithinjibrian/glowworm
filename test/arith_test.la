@@ -267,3 +267,23 @@ fun remainder_shapes_empty_and_0d() {
     assert_eq(made(gw.remainder(e, ints_of([1, 2, 3]))).shape(), [0, 3]);
     assert_eq("{made(gw.remainder(scalar(-9), scalar(4)))}", "array(3)");
 }
+
+@test
+fun abs_of_integers_and_floats() {
+    assert_eq("{made(gw.abs(ints_of([-3, 0, 4, -7])))}", "array([3, 0, 4, 7])");
+    let inf = 1.0 / 0.0;
+    let floats = made(gw.from([6], [-1.5, -0.0, 0.0, 0.0 / 0.0, -inf, 2.0]));
+    assert_eq("{made(gw.abs(floats))}", "array([1.5, 0. , 0. , nan, inf, 2. ])");
+    assert_eq(made(gw.abs(scalar(-0.0))).get([]).map(fun(v) = "{v}"), Ok("0.0"));
+}
+
+@test
+fun abs_of_the_lowest_integer_overflows() {
+    assert_eq(error_of(gw.abs(ints_of([1, i64.MIN]))), Some(gw.ArrayError.Overflow([1])));
+}
+
+@test
+fun abs_of_empty_and_0d_arrays() {
+    assert_eq(made(gw.abs(made(gw.zeros<i64>([0, 2])))).shape(), [0, 2]);
+    assert_eq("{made(gw.abs(scalar(-2)))}", "array(2)");
+}

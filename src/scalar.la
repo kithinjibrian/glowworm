@@ -132,6 +132,24 @@ public interface Float {
     fun ceil(self): Self;
     /** `n` as this type, rounded to the nearest value it can hold; `mean` divides by it. */
     fun from_i64(n: i64): Self;
+    /** The nearest whole number, a half going to the even one, keeping the sign of zero. */
+    fun round(self): Self;
+    /** The whole number toward zero from `self`, keeping the sign, so `-0.5` gives `-0.0`. */
+    fun trunc(self): Self;
+    /** `self` raised to the power `y`, as IEEE 754 defines it at the edges. */
+    fun pow(self, y: Self): Self;
+    /** The base-10 logarithm; `-inf` for zero and NaN for a negative. */
+    fun log10(self): Self;
+    /** The sine of `self` in radians. */
+    fun sin(self): Self;
+    /** The cosine of `self` in radians. */
+    fun cos(self): Self;
+    /** The tangent of `self` in radians. */
+    fun tan(self): Self;
+    /** The arctangent, in radians from `-pi/2` to `pi/2`. */
+    fun atan(self): Self;
+    /** The angle of the point (`x`, `self`) from the x-axis, in radians from `-pi` to `pi`. */
+    fun atan2(self, x: Self): Self;
 }
 
 impl Float for f64 {
@@ -141,6 +159,23 @@ impl Float for f64 {
     fun floor(self): f64 = math.floor(self);
     fun ceil(self): f64 = math.ceil(self);
     fun from_i64(n: i64): f64 = n.round<f64>();
+    fun round(self): f64 {
+        // Lugha rounds halves away from zero. A result exactly half a unit
+        // away means the value was a half, and the even neighbour is twice
+        // its half rounded; halving and the difference are both exact.
+        let r = math.round(self);
+        if math.abs(r - self) == 0.5 { 2.0 * math.round(self / 2.0) } else { r }
+    }
+    fun trunc(self): f64 = if self < 0.0 { math.ceil(self) } else { math.floor(self) };
+    fun pow(self, y: f64): f64 = math.pow(self, y);
+    fun log10(self): f64 = math.log10(self);
+    fun sin(self): f64 = math.sin(self);
+    fun cos(self): f64 = math.cos(self);
+    fun tan(self): f64 = math.tan(self);
+    // The standard library has no arctangent of its own; `atan2` with an x of
+    // 1 works out exactly that.
+    fun atan(self): f64 = math.atan2(self, 1.0);
+    fun atan2(self, x: f64): f64 = math.atan2(self, x);
 }
 
 /**

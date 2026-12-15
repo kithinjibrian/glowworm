@@ -7,6 +7,12 @@ fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
     .Err(e) => panic("{e}"),
 };
 
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
 // A 1-D array of `values`.
 fun of(values: f64[]): gw.NdArray<f64> = made(gw.from([values.len], values));
 
@@ -83,4 +89,110 @@ fun shapes_are_kept() {
     assert_eq(gw.exp(e).shape(), [0, 3]);
     assert_eq(gw.log(e).shape(), [0, 3]);
     assert_eq(gw.ceil(e).shape(), [0, 3]);
+}
+
+@test
+fun round_takes_halves_to_the_even_neighbour() {
+    assert_eq(
+        shown(gw.round(of([-2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5]))),
+        "array([-2., -2., -0.,  0.,  2.,  2.,  4.])",
+    );
+    let inf = 1.0 / 0.0;
+    let nan = 0.0 / 0.0;
+    assert_eq(
+        values_of(
+            gw.round(of([0.49999999999999994, 4503599627370497.0, -0.4, -0.0, inf, nan])),
+        ),
+        [
+            "0.0",
+            "4503599627370497.0",
+            "-0.0",
+            "-0.0",
+            "inf",
+            "NaN",
+        ],
+    );
+}
+
+@test
+fun trunc_drops_the_fraction_keeping_the_sign() {
+    let inf = 1.0 / 0.0;
+    assert_eq(
+        shown(gw.trunc(of([2.7, -2.7, 0.5, -0.5, -0.0, inf, -inf, 0.0 / 0.0]))),
+        "array([  2.,  -2.,   0.,  -0.,  -0.,  inf, -inf,  nan])",
+    );
+}
+
+@test
+fun log10_of_powers_of_ten_and_the_domain_edges() {
+    let inf = 1.0 / 0.0;
+    assert_eq(
+        shown(gw.log10(of([1.0, 10.0, 1000.0, 0.0, -1.0, inf]))),
+        "array([  0.,   1.,   3., -inf,  nan,  inf])",
+    );
+}
+
+@test
+fun trigonometry_on_angles_and_edges() {
+    let angles = made(gw.linspace(0.0, 3.0, 4));
+    let edges = of([0.0, -0.0, 1.0 / 0.0, 0.0 / 0.0]);
+    assert_eq(shown(gw.sin(angles)), "array([0.        , 0.84147098, 0.90929743, 0.14112001])");
+    assert_eq(shown(gw.sin(edges)), "array([ 0., -0., nan, nan])");
+    assert_eq(shown(gw.cos(angles)), "array([ 1.        ,  0.54030231, -0.41614684, -0.9899925 ])");
+    assert_eq(shown(gw.cos(edges)), "array([ 1.,  1., nan, nan])");
+    assert_eq(shown(gw.tan(angles)), "array([ 0.        ,  1.55740772, -2.18503986, -0.14254654])");
+    assert_eq(shown(gw.tan(edges)), "array([ 0., -0., nan, nan])");
+    assert_eq(shown(gw.atan(angles)), "array([0.        , 0.78539816, 1.10714872, 1.24904577])");
+    assert_eq(shown(gw.atan(edges)), "array([ 0.        , -0.        ,  1.57079633,         nan])");
+}
+
+@test
+fun pow_broadcasts_and_follows_ieee_at_the_edges() {
+    let half = made(gw.full([], 0.5));
+    assert_eq(
+        shown(made(gw.pow(of([2.0, 9.0, -8.0]), half))),
+        "array([1.41421356, 3.        ,        nan])",
+    );
+    let bases = of([-8.0, 0.0, -0.0, 1.0, 0.0 / 0.0, -2.0]);
+    let powers = of([1.0 / 3.0, -1.0, -1.0, 0.0 / 0.0, 0.0, 3.0]);
+    assert_eq(shown(made(gw.pow(bases, powers))), "array([ nan,  inf, -inf,   1.,   1.,  -8.])");
+    let square = made(gw.from([2, 2], [1.0, 2.0, 3.0, 4.0]));
+    assert_eq(
+        shown(made(gw.pow(square, of([2.0, 0.5])))),
+        "array([[1.        , 1.41421356],\n       [9.        , 2.        ]])",
+    );
+    assert_eq(
+        error_of(gw.pow(square, of([1.0, 2.0, 3.0]))),
+        Some(gw.ArrayError.ShapeMismatch([2, 2], [3])),
+    );
+}
+
+@test
+fun atan2_gives_the_angle_in_every_quadrant() {
+    let y = of([1.0, 1.0, -1.0, -1.0]);
+    let x = of([1.0, -1.0, -1.0, 1.0]);
+    assert_eq(
+        shown(made(gw.atan2(y, x))),
+        "array([ 0.78539816,  2.35619449, -2.35619449, -0.78539816])",
+    );
+    let signed = made(gw.atan2(of([0.0, -0.0, 0.0, -0.0]), of([0.0, 0.0, -0.0, -0.0])));
+    assert_eq(shown(signed), "array([ 0.        , -0.        ,  3.14159265, -3.14159265])");
+    let column = made(gw.from([2, 1], [1.0, 2.0]));
+    assert_eq(
+        shown(made(gw.atan2(column, of([1.0, 2.0, 0.0])))),
+        "array([[0.78539816, 0.46364761, 1.57079633],\n       [1.10714872, 0.78539816, 1.57079633]])",
+    );
+    assert_eq(
+        error_of(gw.atan2(of([1.0, 2.0]), of([1.0, 2.0, 3.0]))),
+        Some(gw.ArrayError.ShapeMismatch([2], [3])),
+    );
+}
+
+@test
+fun the_new_functions_on_empty_and_0d_arrays() {
+    let empty = made(gw.zeros<f64>([0, 3]));
+    assert_eq(gw.sin(empty).shape(), [0, 3]);
+    assert_eq(shown(gw.sin(made(gw.full([], 0.5)))), "array(0.47942554)");
+    assert_eq(shown(made(gw.pow(made(gw.full([], 2.0)), made(gw.full([], 10.0))))), "array(1024.)");
+    assert_eq(made(gw.pow(empty, made(gw.full([], 2.0)))).shape(), [0, 3]);
 }

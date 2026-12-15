@@ -46,6 +46,27 @@ public fun negative<T: Scalar>(a: NdArray<T>): Result<NdArray<T>, ArrayError> = 
 );
 
 /**
+ * The absolute value of every value of `a`, for integers and floats; `-0.0`
+ * gives `0.0` and NaN stays NaN.
+ *
+ * Errors: `Overflow` holding the first index whose absolute value doesn't
+ * fit, such as `i64.MIN`'s.
+ */
+public fun abs<T: Scalar + Num>(a: NdArray<T>): Result<NdArray<T>, ArrayError> = all_fit(
+    map(a, fun(x) = magnitude(x)),
+);
+
+// `x` without its sign: zero for either zero, so `-0.0` loses its sign, and
+// a value neither below nor equal to zero, such as NaN, as it is.
+fun magnitude<T: Scalar + Num>(x: T): Option<T> {
+    let zero = T.zero();
+    if x == zero {
+        return Some(zero);
+    }
+    if x < zero { x.checked_neg() } else { Some(x) }
+}
+
+/**
  * Divides `a` by `b` value by value, broadcasting, for floats. Dividing by
  * zero gives infinity or NaN, as IEEE 754 says.
  *

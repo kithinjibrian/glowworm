@@ -1,11 +1,13 @@
 /**
- * Square roots, exponentials, logarithms and rounding of float arrays, value
- * by value. None can fail: outside a function's domain a value gives NaN or
- * infinity, as IEEE 754 says.
+ * Square roots, powers, exponentials, logarithms, rounding and trigonometry
+ * of float arrays, value by value. None can fail on values: outside a
+ * function's domain a value gives NaN or infinity, as IEEE 754 says. Those
+ * of two arrays broadcast them, and fail only on shapes.
  */
 
 import array { NdArray };
-import elementwise { map };
+import elementwise { map, zip_with };
+import error { ArrayError };
 import scalar { Float };
 
 /** The square root of each value of `a`; NaN for a negative. */
@@ -22,3 +24,50 @@ public fun floor<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.floor(
 
 /** Each value of `a` rounded up to a whole number, so `-0.5` gives `-0.0`. */
 public fun ceil<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.ceil());
+
+/** Each value of `a` rounded to the nearest whole number, a half going to the even one: `2.5` gives `2.`, `-0.5` gives `-0.`. */
+public fun round<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.round());
+
+/** Each value of `a` with its fraction dropped, toward zero, keeping the sign: `-0.5` gives `-0.`. */
+public fun trunc<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.trunc());
+
+/** The base-10 logarithm of each value of `a`; `-inf` for zero, NaN for a negative. */
+public fun log10<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.log10());
+
+/** The sine of each value of `a`, in radians; NaN for an infinity. */
+public fun sin<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.sin());
+
+/** The cosine of each value of `a`, in radians; NaN for an infinity. */
+public fun cos<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.cos());
+
+/** The tangent of each value of `a`, in radians; NaN for an infinity. */
+public fun tan<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.tan());
+
+/** The arctangent of each value of `a`, in radians from `-pi/2` to `pi/2`. */
+public fun atan<T: Float>(a: NdArray<T>): NdArray<T> = map(a, fun(x) = x.atan());
+
+/**
+ * Each value of `a` raised to the power in `b`, value by value, broadcasting,
+ * as IEEE 754 defines it: a negative base to a fractional power is NaN,
+ * `0.0` to a negative power is `inf`, and anything to the power 0 is 1.
+ *
+ * Errors: `ShapeMismatch` when the shapes can't be broadcast together.
+ */
+public fun pow<T: Float>(a: NdArray<T>, b: NdArray<T>): Result<NdArray<T>, ArrayError> = zip_with(
+    a,
+    b,
+    fun(x, y) = x.pow(y),
+);
+
+/**
+ * The angle, in radians from `-pi` to `pi`, of each point with its y in `y`
+ * and its x in `x`, value by value, broadcasting; the signs of both pick the
+ * quadrant, signed zeros included.
+ *
+ * Errors: `ShapeMismatch` when the shapes can't be broadcast together.
+ */
+public fun atan2<T: Float>(y: NdArray<T>, x: NdArray<T>): Result<NdArray<T>, ArrayError> = zip_with(
+    y,
+    x,
+    fun(a, b) = a.atan2(b),
+);
