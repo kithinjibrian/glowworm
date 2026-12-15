@@ -1,9 +1,62 @@
-/** An example using glowworm. Run it with `lughac run examples/main.la`. */
+/**
+ * A tour of glowworm: making arrays, slicing them, working on them value by
+ * value, reducing them and multiplying them. Run it with
+ * `lughac run examples/main.la`.
+ */
 import glowworm as gw;
 
 fun main(console: Console) {
-    match gw.from([2, 3], [1, 2, 3, 4, 5, 6]) {
-        .Ok(a) => console.println(a),
-        .Err(e) => console.println(e),
-    };
+    match tour(console) {
+        .Ok(_) => {}
+        .Err(e) => console.println("error: {e}"),
+    }
+}
+
+// Each step prints what it made; the first error stops the tour.
+fun tour(console: Console): Result<i64, gw.ArrayError> {
+    // Making arrays: from values, filled, or counting.
+    let m = gw.reshape(gw.arange(0, 12, 1)?, [3, 4])?;
+    console.println("m =\n{m}");
+    console.println("eye(3) =\n{gw.eye<f64>(3, 3, 0)?}");
+
+    // Slicing, by Python's rules: m[1:, ::2] and m[..., -1].
+    let corners = gw.slice(m, [gw.Slice.Range(1, i64.MAX, 1), gw.Slice.Range(0, i64.MAX, 2)])?;
+    console.println("m[1:, ::2] =\n{corners}");
+    console.println("m[..., -1] = {gw.slice(m, [gw.Slice.Ellipsis, gw.Slice.At(-1)])?}");
+
+    // Arithmetic broadcasts: each row of m plus [100, 200, 300, 400].
+    let shifted = gw.add(m, gw.from([4], [100, 200, 300, 400])?)?;
+    console.println("m + [100, 200, 300, 400] =\n{shifted}");
+
+    // Floats get operators and functions.
+    let x = gw.linspace(0.0, 1.0, 5)?;
+    console.println("x = {x}");
+    console.println("2x + 1 = {x * 2.0 + 1.0}");
+    console.println("sqrt(x) = {gw.sqrt(x)}");
+
+    // Comparing and choosing: the odd values of m, else 0.
+    let odd = gw.equal(gw.map(m, fun(v) = v % 2), gw.full([], 1)?)?;
+    console.println("odd values of m, else 0 =\n{gw.where(odd, m, gw.full([], 0)?)?}");
+
+    // Reducing: the whole array, or along an axis.
+    console.println("sum(m) = {gw.sum(m)?}, max(m) = {gw.max(m)?}, argmax(m) = {gw.argmax(m)?}");
+    console.println("column sums = {gw.sum_axis(m, 0, false)?}");
+    console.println("row means = {gw.mean_axis(gw.map(m, fun(v) = v.round<f64>()), 1, false)?}");
+
+    // Reordering and joining.
+    console.println("transpose(m) =\n{gw.matrix_transpose(m)?}");
+    console.println(
+        "stack([m[0], m[2]]) =\n{gw.stack([gw.slice(m, [gw.Slice.At(0)])?, gw.slice(m, [gw.Slice.At(2)])?], 0)?}",
+    );
+
+    // Multiplying: m times its transpose, and a dot product.
+    console.println("m @ m.T =\n{gw.matmul(m, gw.matrix_transpose(m)?)?}");
+    console.println("m · [1, 1, 1, 1] = {gw.vecdot(m, gw.ones<i64>([4])?)?}");
+
+    // A bad input is an error, not a crash.
+    match gw.slice(m, [gw.Slice.At(3)]) {
+        .Ok(_) => {}
+        .Err(e) => console.println("m[3] fails: {e}"),
+    }
+    Ok(0)
 }
