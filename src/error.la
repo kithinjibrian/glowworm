@@ -78,6 +78,14 @@ public enum ArrayError {
      * Holds the number needed and the shape.
      */
     TooFewAxes(i64, i64[]),
+    /** A list of arrays to join was empty. */
+    NoArrays,
+    /**
+     * An array to join didn't fit the first: a different number of axes, or
+     * a different length where the lengths must match. Holds the first
+     * array's shape and the other's.
+     */
+    CantJoin(i64[], i64[]),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -101,6 +109,8 @@ impl Display for ArrayError {
         .EmptyArray(name) => "can't take the {name} of an empty array",
         .WrongAxisCount(axes, shape) => "axes {axes.debug()} must name each axis of shape {shape.debug()} once",
         .TooFewAxes(needed, shape) => "shape {shape.debug()} has fewer than {needed} axes",
+        .NoArrays => "there are no arrays to join",
+        .CantJoin(first, other) => "shapes {first.debug()} and {other.debug()} can't be joined",
     };
 }
 

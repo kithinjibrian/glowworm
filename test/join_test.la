@@ -1,0 +1,113 @@
+/** Tests for joining arrays along an existing axis or a new one. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// An array of `shape` holding `values`, printed, to compare a result with.
+fun expected(shape: i64[], values: i64[]): string = "{made(gw.from(shape, values))}";
+
+// [[0, 1, 2], [3, 4, 5]].
+fun a(): gw.NdArray<i64> = made(gw.from([2, 3], [0, 1, 2, 3, 4, 5]));
+
+// [[6, 7, 8], [9, 10, 11]].
+fun b(): gw.NdArray<i64> = made(gw.from([2, 3], [6, 7, 8, 9, 10, 11]));
+
+// [[0, 1], [2, 3]].
+fun c(): gw.NdArray<i64> = made(gw.from([2, 2], [0, 1, 2, 3]));
+
+@test
+fun concat_joins_end_to_end_along_an_axis() {
+    assert_eq(
+        "{made(gw.concat([a(), b()], 0))}",
+        expected([4, 3], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
+    );
+    assert_eq("{made(gw.concat([a(), c()], 1))}", expected([2, 5], [0, 1, 2, 0, 1, 3, 4, 5, 2, 3]));
+    assert_eq(
+        "{made(gw.concat([a(), c()], -1))}",
+        expected([2, 5], [0, 1, 2, 0, 1, 3, 4, 5, 2, 3]),
+    );
+}
+
+@test
+fun concat_of_three_and_of_one() {
+    let one = made(gw.from([2], [1, 2]));
+    let two = made(gw.from([1], [3]));
+    let three = made(gw.from([3], [4, 5, 6]));
+    assert_eq("{made(gw.concat([one, two, three], 0))}", "array([1, 2, 3, 4, 5, 6])");
+    assert_eq("{made(gw.concat([a()], 1))}", "{a()}");
+}
+
+@test
+fun an_empty_piece_adds_nothing() {
+    let none = made(gw.zeros<i64>([0, 3]));
+    assert_eq("{made(gw.concat([a(), none], 0))}", "{a()}");
+    assert_eq(made(gw.concat([none, none], 0)).shape(), [0, 3]);
+}
+
+@test
+fun stack_joins_side_by_side_along_a_new_axis() {
+    let layers = expected([2, 2, 3], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    assert_eq("{made(gw.stack([a(), b()], 0))}", layers);
+    assert_eq("{made(gw.stack([a(), b()], -3))}", layers);
+    assert_eq(
+        "{made(gw.stack([a(), b()], 1))}",
+        expected([2, 2, 3], [0, 1, 2, 6, 7, 8, 3, 4, 5, 9, 10, 11]),
+    );
+    let pairs = expected([2, 3, 2], [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11]);
+    assert_eq("{made(gw.stack([a(), b()], 2))}", pairs);
+    assert_eq("{made(gw.stack([a(), b()], -1))}", pairs);
+    let none: i64[] = [];
+    let one = made(gw.from(none, [1]));
+    let two = made(gw.from(none, [2]));
+    assert_eq("{made(gw.stack([one, two], 0))}", "array([1, 2])");
+}
+
+@test
+fun bad_lists_axes_and_shapes_are_refused() {
+    let empty: gw.NdArray<i64>[] = [];
+    assert_eq(error_of(gw.concat(empty, 0)), Some(gw.ArrayError.NoArrays));
+    assert_eq(error_of(gw.stack(empty, 0)), Some(gw.ArrayError.NoArrays));
+    let none: i64[] = [];
+    let one = made(gw.from(none, [1]));
+    assert_eq(error_of(gw.concat([one, one], 0)), Some(gw.ArrayError.TooFewAxes(1, none)));
+    assert_eq(error_of(gw.concat([a(), b()], 2)), Some(gw.ArrayError.AxisOutOfRange(2, [2, 3])));
+    assert_eq(error_of(gw.concat([a(), b()], -3)), Some(gw.ArrayError.AxisOutOfRange(-3, [2, 3])));
+    assert_eq(error_of(gw.stack([a(), b()], 3)), Some(gw.ArrayError.AxisOutOfRange(3, [2, 3])));
+    assert_eq(error_of(gw.stack([a(), b()], -4)), Some(gw.ArrayError.AxisOutOfRange(-4, [2, 3])));
+    let flat = made(gw.from([3], [1, 2, 3]));
+    assert_eq(error_of(gw.concat([a(), flat], 0)), Some(gw.ArrayError.CantJoin([2, 3], [3])));
+    assert_eq(
+        error_of(gw.concat([a(), b(), c()], 0)),
+        Some(gw.ArrayError.CantJoin([2, 3], [2, 2])),
+    );
+    assert_eq(error_of(gw.stack([a(), c()], 0)), Some(gw.ArrayError.CantJoin([2, 3], [2, 2])));
+}
+
+@test
+fun a_joined_length_that_doesnt_fit_is_refused() {
+    let huge = made(gw.zeros<i64>([0, i64.MAX]));
+    assert_eq(
+        error_of(gw.concat([huge, huge], 1)),
+        Some(gw.ArrayError.ShapeTooLarge([0, i64.MAX])),
+    );
+}
+
+@test
+fun the_originals_are_unchanged() {
+    let first = a();
+    let second = b();
+    let _ = made(gw.concat([first, second], 1));
+    let _ = made(gw.stack([first, second], 0));
+    assert_eq("{first}", "{a()}");
+    assert_eq("{second}", "{b()}");
+}

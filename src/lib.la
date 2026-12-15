@@ -26,6 +26,7 @@ public import create { arange, eye, full, full_like, linspace, ones, ones_like, 
 public import elementwise { map, zip_with };
 public import error { ArrayError };
 public import math { ceil, exp, floor, log, sqrt };
+public import join { concat, stack };
 public import manip { expand_dims, flatten, matrix_transpose, permute_dims, reshape, squeeze };
 public import reduce { all, any, argmax, argmin, max, mean, min, prod, sum };
 public import reduce_axis {

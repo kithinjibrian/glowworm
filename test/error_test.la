@@ -57,6 +57,11 @@ fun each_error_names_what_was_wrong() {
         "axes [0, 1] must name each axis of shape [2, 3, 4] once",
     );
     assert_eq("{gw.ArrayError.TooFewAxes(2, [3])}", "shape [3] has fewer than 2 axes");
+    assert_eq("{gw.ArrayError.NoArrays}", "there are no arrays to join");
+    assert_eq(
+        "{gw.ArrayError.CantJoin([2, 3], [2, 2])}",
+        "shapes [2, 3] and [2, 2] can't be joined",
+    );
 }
 
 // Makes an array where any kind of error may come back, as a caller's

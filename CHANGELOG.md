@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Joining arrays:** `concat(arrays, axis)` joins arrays end to end along an axis they share, and `stack(arrays, axis)` joins arrays of one shape along a new axis. An empty list is a `NoArrays` error, and an array that doesn't fit the first a `CantJoin` error naming both shapes.
 - **Transpose:** `permute_dims(a, axes)` reorders an array's axes, negative ones counting from the end, and `matrix_transpose(a)` swaps the last two, for a matrix or a stack of them. Both copy. A wrong number of axes is a `WrongAxisCount` error, and `matrix_transpose` of an array with fewer than two axes a `TooFewAxes` error.
 - **Reductions along an axis:** `sum_axis`, `prod_axis`, `min_axis`, `max_axis`, `argmin_axis`, `argmax_axis`, `mean_axis`, `all_axis` and `any_axis` take `(a, axis, keep)` and reduce each lane along one axis by the whole-array rules, removing the axis or, with `keep`, leaving it as length 1 so the result broadcasts back.
 - **Whole-array reductions:** `sum`, `prod`, `min`, `max`, `argmin`, `argmax` and, for floats, `mean` reduce every value of an array to one; `all` and `any` do so for a `bool` array. Float sums are NumPy's to the last bit. An empty array gives 0, 1, true and false from `sum`, `prod`, `all` and `any`, and an `EmptyArray` error from the rest; an integer total that stops fitting is an `Overflow`. **`Float` gained `from_i64`: a float type of your own must add it.** `Scalar` gained `add_up`, which has a default.

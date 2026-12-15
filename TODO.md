@@ -2,7 +2,6 @@
 
 What's next, most pressing first. Each item is one PRP.
 
-- **Joining arrays:** `concat` and `stack`.
 - **Slicing:** `slice(a, [..])` with `at`, `range`, `all`, `new_axis` and `ellipsis`, following Python's rules.
 - **Matrix multiply:** `matmul` and `vecdot`, a plain loop in i-k-j order.
 - **`remainder`:** the partner of `floor_divide`, taking the sign of the divisor.

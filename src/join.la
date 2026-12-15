@@ -1,0 +1,121 @@
+/**
+ * Joining several arrays into one: end to end along an axis they share, or
+ * side by side along a new one. The values are copied.
+ *
+ * Doesn't promote element types: the arrays share one.
+ */
+
+import array { NdArray, check_shape, trusted };
+import error { ArrayError };
+import manip { expand_dims, normalize_axis };
+
+/**
+ * Joins `arrays` end to end along `axis`, in the order given, a negative
+ * axis counting from the end. Every array has the same number of axes, and
+ * the same length on each axis but `axis`.
+ *
+ * Errors: `NoArrays` for an empty list; `TooFewAxes` when the arrays are
+ * 0-D; `AxisOutOfRange` holding the first array's shape; `CantJoin` holding
+ * the first array's shape and the first that doesn't fit it;
+ * `ShapeTooLarge` when the joined length doesn't fit an `i64`, holding the
+ * shape that took it past, or the result is too large.
+ */
+public fun concat<T>(arrays: NdArray<T>[], axis: i64): Result<NdArray<T>, ArrayError> {
+    if arrays.len == 0 {
+        return Err(ArrayError.NoArrays);
+    }
+    let first = arrays[0].shape();
+    if first.len == 0 {
+        return Err(ArrayError.TooFewAxes(1, first));
+    }
+    let at = match normalize_axis(axis, first.len) {
+        .Some(at) => at,
+        .None => {
+            return Err(ArrayError.AxisOutOfRange(axis, first));
+        }
+    };
+    let mut joined = 0;
+    for array of arrays {
+        let shape = array.shape();
+        if !fits(first, shape, at) {
+            return Err(ArrayError.CantJoin(first, shape));
+        }
+        // Arrays holding no values may have any length along the axis, so
+        // the sum can pass what an i64 holds.
+        joined = match joined.checked_add(shape[at]) {
+            .Some(sum) => sum,
+            .None => {
+                return Err(ArrayError.ShapeTooLarge(shape));
+            }
+        };
+    }
+    let mut shape = first;
+    shape[at] = joined;
+    check_shape(shape)?;
+    // In row-major order each array is `outer` runs of its length along the
+    // axis times `inner` values; the result takes, for each run, every
+    // array's in turn.
+    let mut outer = 1;
+    for i in 0..at {
+        outer = outer * first[i];
+    }
+    let mut inner = 1;
+    for i in at + 1..first.len {
+        inner = inner * first[i];
+    }
+    let mut values: T[] = [];
+    for o in 0..outer {
+        for array of arrays {
+            let run = array.shape()[at] * inner;
+            let own = array.values();
+            for i in 0..run {
+                values.push(own[o * run + i]);
+            }
+        }
+    }
+    Ok(trusted(shape, values))
+}
+
+/**
+ * Joins `arrays`, all of one shape, side by side along a new axis at
+ * position `axis` of the result, whose length is the number of arrays.
+ * `axis` runs from `-(ndim + 1)` to `ndim`, a negative one counting from the
+ * end of the result's axes.
+ *
+ * Errors: `NoArrays` for an empty list; `AxisOutOfRange` holding the first
+ * array's shape; `CantJoin` holding the first array's shape and the first
+ * that differs; `ShapeTooLarge` when the result is too large.
+ */
+public fun stack<T>(arrays: NdArray<T>[], axis: i64): Result<NdArray<T>, ArrayError> {
+    if arrays.len == 0 {
+        return Err(ArrayError.NoArrays);
+    }
+    let first = arrays[0].shape();
+    // Checked here so the errors name the arrays' own shapes, not the ones
+    // with the new axis.
+    if normalize_axis(axis, first.len + 1).is_none() {
+        return Err(ArrayError.AxisOutOfRange(axis, first));
+    }
+    let mut layers: NdArray<T>[] = [];
+    for array of arrays {
+        if array.shape() != first {
+            return Err(ArrayError.CantJoin(first, array.shape()));
+        }
+        layers.push(expand_dims(array, axis)?);
+    }
+    concat(layers, axis)
+}
+
+// Whether `shape` has as many axes as `first` and its lengths on every axis
+// but `at`.
+fun fits(first: i64[], shape: i64[], at: i64): bool {
+    if shape.len != first.len {
+        return false;
+    }
+    for i in 0..first.len {
+        if i != at && shape[i] != first[i] {
+            return false;
+        }
+    }
+    true
+}
