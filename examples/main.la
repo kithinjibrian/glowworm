@@ -1,7 +1,7 @@
 /**
  * A tour of glowworm: making arrays, slicing them, working on them value by
- * value, reducing them and multiplying them. Run it with
- * `lughac run examples/main.la`.
+ * value, picking and writing parts of them, reducing them and multiplying
+ * them. Run it with `lughac run examples/main.la`.
  */
 import glowworm as gw;
 
@@ -33,17 +33,45 @@ fun tour(console: Console): Result<i64, gw.ArrayError> {
     console.println("x = {x}");
     console.println("2x + 1 = {x * 2.0 + 1.0}");
     console.println("sqrt(x) = {gw.sqrt(x)}");
+    console.println(
+        "round([0.5, 1.5, 2.5, -0.5]) = {gw.round(gw.from([4], [0.5, 1.5, 2.5, -0.5])?)}",
+    );
+    console.println("2 ** x = {gw.pow(gw.full([], 2.0)?, x)?}");
+    let floats = gw.from([4], [7.0, -7.0, 7.5, -0.5])?;
+    console.println(
+        "[7., -7., 7.5, -0.5] // 2 = {gw.floor_divide(floats, gw.full([], 2.0)?)?}, % 2 = {gw.remainder(floats, gw.full([], 2.0)?)?}",
+    );
+
+    // Long rows wrap at 75 characters, as NumPy prints them.
+    console.println(
+        "arange(0, 30) * 1000 =\n{gw.multiply(gw.arange(0, 30, 1)?, gw.full([], 1000)?)?}",
+    );
 
     // Comparing and choosing: the odd values of m, else 0.
     let odd = gw.equal(gw.map(m, fun(v) = v % 2), gw.full([], 1)?)?;
     console.println("odd values of m, else 0 =\n{gw.where(odd, m, gw.full([], 0)?)?}");
 
+    // Picking by a mask, or by a list of positions along an axis.
+    console.println("m[odd] = {gw.extract(m, odd)?}");
+    console.println("rows 2, 0, 2 of m =\n{gw.take(m, gw.from([3], [2, 0, 2])?, 0)?}");
+
+    // Writing into part of a copy: m itself never changes.
+    let mut w = m;
+    w.set_slice([gw.Slice.At(0)], gw.full([], -1)?)?;
+    w.set_mask(gw.greater(m, gw.full([], 9)?)?, gw.full([], 99)?)?;
+    w.set_take(gw.full([], -1)?, 1, gw.from([3], [7, 8, 9])?)?;
+    console.println("m with row 0 set to -1, values over 9 to 99, last column to [7, 8, 9] =\n{w}");
+    console.println("m is unchanged =\n{m}");
+
     // Reducing: the whole array, or along an axis.
     console.println("sum(m) = {gw.sum(m)?}, max(m) = {gw.max(m)?}, argmax(m) = {gw.argmax(m)?}");
     console.println("column sums = {gw.sum_axis(m, 0, false)?}");
     console.println("row means = {gw.mean_axis(gw.map(m, fun(v) = v.round<f64>()), 1, false)?}");
+    let cube = gw.reshape(gw.arange(0, 24, 1)?, [2, 3, 4])?;
+    console.println("sums of cube over axes 0 and 2 = {gw.sum_axes(cube, [0, 2], false)?}");
 
-    // Reordering and joining.
+    // Reordering and joining. Slices, transposes, reshapes and broadcasts
+    // share their values with the array they come from, copying nothing.
     console.println("transpose(m) =\n{gw.matrix_transpose(m)?}");
     console.println(
         "stack([m[0], m[2]]) =\n{gw.stack([gw.slice(m, [gw.Slice.At(0)])?, gw.slice(m, [gw.Slice.At(2)])?], 0)?}",
