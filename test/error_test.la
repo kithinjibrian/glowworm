@@ -75,6 +75,10 @@ fun each_error_names_what_was_wrong() {
         "{gw.ArrayError.CantJoin([2, 3], [2, 2])}",
         "shapes [2, 3] and [2, 2] can't be joined",
     );
+    assert_eq(
+        "{gw.ArrayError.CantMask([2], [3, 4])}",
+        "a mask of shape [2] doesn't match the leading axes of shape [3, 4]",
+    );
 }
 
 // Makes an array where any kind of error may come back, as a caller's

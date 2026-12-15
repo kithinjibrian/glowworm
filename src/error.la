@@ -104,6 +104,12 @@ public enum ArrayError {
      * Holds both shapes.
      */
     InnerLengthsDiffer(i64[], i64[]),
+    /**
+     * A mask's shape isn't the leading axes of the array it picks from: it
+     * has more axes, or a length differs. Holds the mask's shape, then the
+     * array's.
+     */
+    CantMask(i64[], i64[]),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -133,6 +139,7 @@ impl Display for ArrayError {
         .TooManyIndices(count, shape) => "{count} indexes are too many for shape {shape.debug()}",
         .InnerLengthsDiffer(a, b) => "shapes {a.debug()} and {b.debug()} have different inner lengths",
         .AtOutOfRange(position, axis, shape) => "index {position} is out of range for axis {axis} of shape {shape.debug()}",
+        .CantMask(mask, shape) => "a mask of shape {mask.debug()} doesn't match the leading axes of shape {shape.debug()}",
     };
 }
 

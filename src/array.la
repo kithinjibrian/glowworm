@@ -10,6 +10,7 @@
 import broadcast { broadcast_to };
 import error { ArrayError };
 import format { show_array };
+import mask { masked };
 import print { Printable };
 import scalar { Float };
 import slicing { Slice, selection };
@@ -142,6 +143,36 @@ impl<T> NdArray<T> {
         let places = positions(shape, strides, offset);
         for i in 0..places.len {
             self.data[places[i]] = spread[i];
+        }
+        Ok(())
+    }
+
+    /**
+     * Writes `values` into the places `extract(self, mask)` would pick, as
+     * NumPy's `a[mask] = values` does. `values` are broadcast to the shape
+     * `extract` would give, so one value is written everywhere as a 0-D
+     * array, and one value per true place goes to each in `mask`'s row-major
+     * order. They are read as they were when called. Copies of the array
+     * taken earlier keep their values.
+     *
+     * Errors: `CantMask` as `extract` gives it; `CantBroadcastTo` when
+     * `values` can't be broadcast to the picked shape. On an error the array
+     * is unchanged.
+     */
+    public fun set_mask(mut self, mask: NdArray<bool>, values: NdArray<T>): Result<(), ArrayError> {
+        let (picked, block) = masked(self.shape, mask)?;
+        // Checked in full before the first write, so an error changes nothing.
+        let spread = broadcast_to(values, picked)?.values();
+        let flags = mask.values();
+        self.own();
+        let mut next = 0;
+        for p in 0..flags.len {
+            if flags[p] {
+                for k in 0..block {
+                    self.data[p * block + k] = spread[next];
+                    next = next + 1;
+                }
+            }
         }
         Ok(())
     }

@@ -43,6 +43,7 @@ public import math {
 };
 public import join { concat, stack };
 public import linalg { matmul, vecdot };
+public import mask { extract };
 public import manip { expand_dims, flatten, matrix_transpose, permute_dims, reshape, squeeze };
 public import print { Printable };
 public import reduce { all, any, argmax, argmin, max, mean, min, prod, sum };

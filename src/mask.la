@@ -1,0 +1,56 @@
+/**
+ * Picking the values of an array where a mask is true, as NumPy's
+ * `a[mask]` does. Writing through a mask is `NdArray.set_mask`.
+ */
+
+import array { NdArray, trusted };
+import error { ArrayError };
+
+/**
+ * The parts of `a` where `mask` is true, in `mask`'s row-major order, as
+ * NumPy's `a[mask]` gives them. `mask`'s shape is the leading axes of `a`'s
+ * shape: all of them, to pick single values; some, to pick rows or blocks;
+ * or none, a 0-D mask, to pick all of `a` or nothing. The result's shape is
+ * how many values of `mask` are true, then the axes `mask` doesn't cover. It
+ * is a new array: which values it holds depends on the mask.
+ *
+ * Errors: `CantMask` when `mask` has more axes than `a`, or a length that
+ * differs from `a`'s on the same axis.
+ */
+public fun extract<T>(a: NdArray<T>, mask: NdArray<bool>): Result<NdArray<T>, ArrayError> {
+    let (picked, block) = masked(a.shape(), mask)?;
+    let values = a.values();
+    let flags = mask.values();
+    let mut found: T[] = [];
+    for p in 0..flags.len {
+        if flags[p] {
+            for k in 0..block {
+                found.push(values[p * block + k]);
+            }
+        }
+    }
+    Ok(trusted(picked, found))
+}
+
+// The shape `mask` picks from an array of `shape`, and how many values each
+// true place picks: the product of the axes the mask doesn't cover; or
+// `CantMask` when the mask's shape isn't `shape`'s leading axes.
+fun masked(shape: i64[], mask: NdArray<bool>): Result<(i64[], i64), ArrayError> {
+    let covered = mask.shape();
+    if covered.len > shape.len {
+        return Err(ArrayError.CantMask(covered, shape));
+    }
+    for axis in 0..covered.len {
+        if covered[axis] != shape[axis] {
+            return Err(ArrayError.CantMask(covered, shape));
+        }
+    }
+    let count = mask.values().filter(fun(flag) = flag).len;
+    let mut picked = [count];
+    let mut block = 1;
+    for axis in covered.len..shape.len {
+        picked.push(shape[axis]);
+        block = block * shape[axis];
+    }
+    Ok((picked, block))
+}
