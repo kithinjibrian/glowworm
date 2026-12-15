@@ -53,11 +53,16 @@ impl<T> NdArray<T> {
         .None => panic("glowworm: the shape {self.shape.debug()} can't be counted"),
     };
 
-    // The values in row-major order, for glowworm's other modules to build
-    // new arrays from. An array laid out as `trusted` lays it out gives its
-    // own list, which copies nothing until one side writes; any other is
-    // gathered through its strides.
-    fun values(self): T[] {
+    /**
+     * Returns the values in row-major order, the last axis changing fastest,
+     * as one list. An array that isn't a view gives its own list without
+     * copying it; a view's values are gathered. Writing to the list never
+     * changes the array.
+     */
+    public fun values(self): T[] {
+        // An array laid out as `trusted` lays it out shares its list, which
+        // Lugha copies when either side writes; any other is gathered
+        // through its strides.
         if self.is_standard() {
             return self.data;
         }

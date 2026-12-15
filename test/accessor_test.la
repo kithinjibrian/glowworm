@@ -49,3 +49,25 @@ fun writing_to_the_returned_shape_leaves_the_array_alone() {
         .Err(e) => panic("{e}"),
     }
 }
+
+@test
+fun values_gives_a_views_values_in_row_major_order() {
+    let m = match gw.reshape(
+        match gw.arange(0, 6, 1) {
+            .Ok(a) => a,
+            .Err(e) => panic("{e}"),
+        },
+        [2, 3],
+    ) {
+        .Ok(a) => a,
+        .Err(e) => panic("{e}"),
+    };
+    let t = match gw.matrix_transpose(m) {
+        .Ok(a) => a,
+        .Err(e) => panic("{e}"),
+    };
+    assert_eq(t.values(), [0, 3, 1, 4, 2, 5]);
+    let mut list = m.values();
+    list[0] = 99;
+    assert_eq(m.get([0, 0]), Ok(0));
+}

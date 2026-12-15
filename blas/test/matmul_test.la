@@ -1,0 +1,82 @@
+/** Tests for float matmul through OpenBLAS, each checked against glowworm's own matmul. */
+import glowworm as gw;
+import glowworm_blas as blas;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// 0.0, 1.0, … in `shape`, each times `scale`.
+fun counting(shape: i64[], scale: f64): gw.NdArray<f64> {
+    let mut size = 1;
+    for length of shape {
+        size = size * length;
+    }
+    gw.map(made(gw.reshape(made(gw.arange(0, size, 1)), shape)), fun(v) = v.round<f64>() * scale)
+}
+
+// Whether `blas.matmul` gives what `gw.matmul` gives, results and errors alike.
+fun same(a: gw.NdArray<f64>, b: gw.NdArray<f64>): bool = match (
+    blas.matmul(a, b),
+    gw.matmul(a, b),
+) {
+    (.Ok(fast), .Ok(plain)) => fast.shape() == plain.shape() && "{fast.values().debug()}" == "{plain.values().debug()}",
+    (.Err(e), .Err(f)) => e == f,
+    _ => false,
+};
+
+@test
+fun a_small_product_equals_matmul() {
+    let a = counting([2, 3], 1.0);
+    let b = counting([3, 2], 1.0);
+    assert_eq("{made(blas.matmul(a, b))}", "array([[10., 13.],\n       [28., 40.]])");
+    assert_eq(same(a, b), true);
+}
+
+@test
+fun a_larger_product_equals_matmul_value_for_value() {
+    let a = gw.map(counting([64, 64], 1.0), fun(v) = v % 7.0 - 3.0);
+    let b = gw.map(counting([64, 64], 0.5), fun(v) = v % 5.0);
+    assert_eq(same(a, b), true);
+    assert_eq(same(a, counting([64, 3], 0.25)), true);
+}
+
+@test
+fun views_give_what_their_copies_give() {
+    let a = counting([4, 3], 1.0);
+    let t = made(gw.matrix_transpose(a));
+    assert_eq(same(t, a), true);
+    let strided = made(
+        gw.slice(counting([4, 6], 1.0), [gw.Slice.All, gw.Slice.Range(0, i64.MAX, 2)]),
+    );
+    assert_eq("{made(blas.matmul(t, strided))}", "{made(gw.matmul(t, strided))}");
+}
+
+@test
+fun shape_errors_are_matmuls() {
+    let refused = match blas.matmul(counting([2, 3], 1.0), counting([2, 3], 1.0)) {
+        .Ok(_) => None,
+        .Err(e) => Some(e),
+    };
+    assert_eq(refused, Some(gw.ArrayError.InnerLengthsDiffer([2, 3], [2, 3])));
+    assert_eq(same(made(gw.full([], 1.0)), counting([2, 2], 1.0)), true);
+    assert_eq(same(counting([2, 3], 1.0), counting([4, 2], 1.0)), true);
+}
+
+@test
+fun other_shapes_are_left_to_matmul() {
+    assert_eq(same(counting([3], 1.0), counting([3, 2], 1.0)), true);
+    assert_eq(same(counting([2, 3], 1.0), counting([3], 1.0)), true);
+    assert_eq(same(counting([2, 3, 4], 1.0), counting([4, 5], 1.0)), true);
+    assert_eq(same(made(gw.zeros<f64>([0, 3])), counting([3, 2], 1.0)), true);
+    assert_eq(same(made(gw.zeros<f64>([2, 0])), made(gw.zeros<f64>([0, 3]))), true);
+}
+
+@test
+fun nan_and_infinity_reach_the_result() {
+    let a = made(gw.from([2, 2], [0.0 / 0.0, 1.0, 2.0, 3.0]));
+    let b = made(gw.from([2, 2], [1.0, 2.0, 3.0, 1.0 / 0.0]));
+    assert_eq("{made(blas.matmul(a, b))}", "{made(gw.matmul(a, b))}");
+}

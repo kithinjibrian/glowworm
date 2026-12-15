@@ -88,7 +88,8 @@ Run from the repository's top folder, the Lugha project.
 ```bash
 lughac check src/lib.la                    # lex, parse, type-check; --diagnostics=json for tools
 lughac run examples/main.la                # run the example
-lughac test                                # run the @test functions in test/
+lughac test                                # run the @test functions of glowworm and blas/ (needs OpenBLAS)
+lughac test test                           # glowworm's tests alone, without OpenBLAS
 lughac fmt [paths…] [--check]              # format .la files
 lughac explain E0401                       # an error code's page
 lughac skill [page] [--list] [--search T]  # the Lugha language reference
@@ -97,11 +98,11 @@ lughac skill [page] [--list] [--search T]  # the Lugha language reference
 ## STACK
 
 - **Lugha 0.18** (`lughac 0.18.x`): statically typed, compiled to native code, memory by reference counting. Read the Lugha skill (`lughac skill`) before writing Lugha.
-- Packages beyond `std`: none.
+- Packages beyond `std`: none for glowworm. `blas/` is a second package, `glowworm_blas`, which depends on glowworm and links OpenBLAS (`libopenblas-dev`); it calls C, so programs using it grant `allow = ["ffi"]`.
 
 ## ARCHITECTURE
 
-glowworm is one library package, laid out as `lughac init --lib` made it: `src/lib.la` (the package entry, which re-exports what callers may use), its other modules beside it in `src/` (`array.la` holds `NdArray` and `from`), `test/` (tests, flat), `examples/` (programs to run) and `docs/` (its design). The layout inside `src/` grows as pieces land.
+glowworm is one library package, laid out as `lughac init --lib` made it: `src/lib.la` (the package entry, which re-exports what callers may use), its other modules beside it in `src/` (`array.la` holds `NdArray` and `from`), `test/` (tests, flat), `examples/` (programs to run), `docs/` (its design) and `blas/`, the separate `glowworm_blas` package for fast float `matmul` through OpenBLAS, with its own `lugha.toml`, `src/`, `test/` and C glue. The layout inside `src/` grows as pieces land.
 
 The rules the library's code follows:
 

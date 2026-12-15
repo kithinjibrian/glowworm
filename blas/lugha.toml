@@ -1,0 +1,15 @@
+# The package manifest (Lugha spec §6).
+[package]
+name = "glowworm_blas"
+version = "0.1.0"
+source = "src"
+
+# glowworm, for NdArray, its errors and the matmul this package falls back
+# to.
+[packages]
+glowworm = ".."
+
+# OpenBLAS, for dgemm, reached through glue.c.
+[link]
+pkg-config = ["openblas"]
+c = ["glue.c"]

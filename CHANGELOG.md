@@ -4,6 +4,8 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **`glowworm_blas`, fast float `matmul` through OpenBLAS:** a separate package in `blas/` whose `matmul` is a drop-in for glowworm's on `f64`, sending products of two matrices to OpenBLAS (a 400 × 400 product in about 4 ms instead of 2.6 s). A program using it grants `allow = ["ffi"]`; glowworm itself still calls no C. `lughac test` from the top folder now runs its tests too, so it needs OpenBLAS installed.
+- **`values()` is public:** an array's values in row-major order, as one list, for other packages to read.
 - **Pick and write by lists of positions:** `take(a, indices, axis)` picks positions along an axis in any order, with repeats and negative positions, as the array API's `take` does, and `a.set_take(indices, axis, values)` writes there, broadcasting `values`.
 - **Pick and write by a mask:** `extract(a, mask)` gives the values where a bool array is true, as NumPy's `a[mask]` does, picking rows or blocks when the mask covers only the leading axes; `a.set_mask(mask, values)` writes there, broadcasting `values`. A mask that doesn't fit is the new error `CantMask`.
 - **Reduce over several axes at once:** `sum_axes`, `prod_axes`, `min_axes`, `max_axes`, `mean_axes`, `all_axes` and `any_axes` take a list of axes, in any order, as the array API's tuple of axes does; an empty list reduces nothing.

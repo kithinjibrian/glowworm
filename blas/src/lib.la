@@ -1,0 +1,50 @@
+/**
+ * Fast float matrix products through OpenBLAS, for programs that grant this
+ * package `ffi`. `matmul` is a drop-in for glowworm's: the same results and
+ * errors, with the products BLAS does best sent to its `dgemm`.
+ */
+
+import glowworm as gw;
+
+// c = a · b through OpenBLAS's dgemm, row-major: a is m × k, b is k × n and
+// c, which it fills, m × n. Each length must be between 1 and i32.MAX. It may
+// take a while, so it runs on a helper thread while other tasks go on.
+extern blocking fun glowworm_dgemm(
+    a: f64[],
+    b: f64[],
+    mut c: f64[],
+    m: c_long,
+    n: c_long,
+    k: c_long,
+);
+
+/**
+ * The matrix product of `a` and `b`, as `glowworm.matmul` gives it. Two
+ * matrices are multiplied by OpenBLAS, adding in its own order, so on values
+ * whose sums round the last bits may differ from `glowworm.matmul`'s, as
+ * NumPy's do. Every other case is `glowworm.matmul`'s own: one-axis arrays,
+ * stacks, lengths of 0 or too large for BLAS, and every error.
+ *
+ * Errors: as `glowworm.matmul`.
+ */
+public fun matmul(a: gw.NdArray<f64>, b: gw.NdArray<f64>): Result<gw.NdArray<f64>, gw.ArrayError> {
+    let left = a.shape();
+    let right = b.shape();
+    if left.len != 2 || right.len != 2 || left[1] != right[0] {
+        return gw.matmul(a, b);
+    }
+    let m = left[0];
+    let k = left[1];
+    let n = right[1];
+    // BLAS counts in 32-bit ints and refuses a length of 0 in a leading
+    // dimension, so those products stay with glowworm.
+    if !fits_blas(m) || !fits_blas(n) || !fits_blas(k) {
+        return gw.matmul(a, b);
+    }
+    let mut c = [0.0; m * n];
+    glowworm_dgemm(a.values(), b.values(), mut c, m, n, k);
+    gw.from([m, n], c)
+}
+
+// Whether a length can be given to OpenBLAS: at least 1, at most i32.MAX.
+fun fits_blas(length: i64): bool = length >= 1 && length <= 2147483647;
