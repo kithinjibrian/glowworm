@@ -1,0 +1,140 @@
+/** Tests for comparing arrays into bool arrays, combining those, and picking with them. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// A 1-D array of `values`.
+fun of<T>(values: T[]): gw.NdArray<T> = made(gw.from([values.len], values));
+
+// A 0-D array holding `value`.
+fun scalar<T>(value: T): gw.NdArray<T> {
+    let none: i64[] = [];
+    made(gw.from(none, [value]))
+}
+
+// The values of a 1-D array, read with `get`.
+fun values_of<T>(a: gw.NdArray<T>): T[] {
+    let mut values: T[] = [];
+    for i in 0..a.size() {
+        values.push(made(a.get([i])));
+    }
+    values
+}
+
+@test
+fun each_comparison_on_integers() {
+    let a = of([1, 5, 3, 7]);
+    let b = of([4, 5, 6, 7]);
+    assert_eq(values_of(made(gw.equal(a, b))), [false, true, false, true]);
+    assert_eq(values_of(made(gw.not_equal(a, b))), [true, false, true, false]);
+    assert_eq(values_of(made(gw.less(a, b))), [true, false, true, false]);
+    assert_eq(values_of(made(gw.less_equal(a, b))), [true, true, true, true]);
+    assert_eq(values_of(made(gw.greater(a, b))), [false, false, false, false]);
+    assert_eq(values_of(made(gw.greater_equal(a, b))), [false, true, false, true]);
+}
+
+@test
+fun comparisons_on_floats_and_nan() {
+    let a = of([1.5, 2.0]);
+    let b = of([2.5, 2.0]);
+    assert_eq(values_of(made(gw.less(a, b))), [true, false]);
+    assert_eq(values_of(made(gw.equal(a, b))), [false, true]);
+    let nan = 0.0 / 0.0;
+    let n = of([nan, nan]);
+    let x = of([1.0, nan]);
+    assert_eq(values_of(made(gw.equal(n, x))), [false, false]);
+    assert_eq(values_of(made(gw.not_equal(n, x))), [true, true]);
+    assert_eq(values_of(made(gw.less(n, x))), [false, false]);
+    assert_eq(values_of(made(gw.less_equal(x, n))), [false, false]);
+    assert_eq(values_of(made(gw.greater(n, x))), [false, false]);
+    assert_eq(values_of(made(gw.greater_equal(x, n))), [false, false]);
+}
+
+@test
+fun equal_on_bools_and_strings() {
+    assert_eq(values_of(made(gw.equal(of([true, false]), of([true, true])))), [true, false]);
+    assert_eq(values_of(made(gw.equal(of(["a", "b"]), of(["a", "c"])))), [true, false]);
+}
+
+@test
+fun comparisons_broadcast() {
+    let a = of([1, 5, 3, 7]);
+    assert_eq(values_of(made(gw.greater_equal(a, scalar(4)))), [false, true, false, true]);
+    let col = made(gw.from([2, 1], [1, 2]));
+    let row = of([0, 1, 2]);
+    assert_eq(
+        "{made(gw.less(col, row))}",
+        "array([[false, false,  true],\n       [false, false, false]])",
+    );
+}
+
+@test
+fun comparisons_refuse_shapes_that_dont_broadcast() {
+    let a = of([1, 5, 3, 7]);
+    let mismatch = Some(gw.ArrayError.ShapeMismatch([4], [3]));
+    assert_eq(error_of(gw.less(a, of([0, 0, 0]))), mismatch);
+    assert_eq(error_of(gw.equal(a, of([0, 0, 0]))), mismatch);
+}
+
+@test
+fun logical_functions_over_every_pair() {
+    let p = of([true, true, false, false]);
+    let q = of([true, false, true, false]);
+    assert_eq(values_of(made(gw.logical_and(p, q))), [true, false, false, false]);
+    assert_eq(values_of(made(gw.logical_or(p, q))), [true, true, true, false]);
+    assert_eq(values_of(made(gw.logical_xor(p, q))), [false, true, true, false]);
+    assert_eq(values_of(made(gw.logical_and(p, scalar(true)))), [true, true, false, false]);
+}
+
+@test
+fun logical_not_flips_every_value() {
+    let m = made(gw.from([2, 2], [true, false, false, true]));
+    assert_eq("{gw.logical_not(m)}", "array([[false,  true],\n       [ true, false]])");
+}
+
+@test
+fun where_picks_value_by_value() {
+    let a = of([1, 5, 3, 7]);
+    let b = of([4, 5, 6, 7]);
+    let small = made(gw.less(a, b));
+    assert_eq(values_of(made(gw.where(small, a, b))), [1, 5, 3, 7]);
+    assert_eq(values_of(made(gw.where(small, a, scalar(0)))), [1, 0, 3, 0]);
+    assert_eq(values_of(made(gw.where(scalar(false), a, b))), [4, 5, 6, 7]);
+}
+
+@test
+fun where_broadcasts_all_three() {
+    let condition = made(gw.from([2, 1], [true, false]));
+    let picked = made(gw.where(condition, of([1, 2, 3]), scalar(0)));
+    assert_eq("{picked}", "array([[1, 2, 3],\n       [0, 0, 0]])");
+}
+
+@test
+fun where_refuses_shapes_that_dont_broadcast() {
+    let condition = of([true, false]);
+    assert_eq(
+        error_of(gw.where(condition, of([1, 2, 3]), scalar(0))),
+        Some(gw.ArrayError.ShapeMismatch([2], [3])),
+    );
+}
+
+@test
+fun empty_and_0d_shapes_carry_through() {
+    let e = made(gw.zeros<i64>([0, 2]));
+    assert_eq(made(gw.less(e, e)).shape(), [0, 2]);
+    let flags = made(gw.full([0, 2], true));
+    assert_eq(gw.logical_not(flags).shape(), [0, 2]);
+    assert_eq(made(gw.where(flags, e, e)).shape(), [0, 2]);
+    assert_eq("{made(gw.equal(scalar(1), scalar(1)))}", "array(true)");
+    assert_eq("{made(gw.where(scalar(true), scalar(1), scalar(2)))}", "array(1)");
+}

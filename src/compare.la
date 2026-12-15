@@ -1,0 +1,110 @@
+/**
+ * Comparing arrays value by value into arrays of `bool`, combining those with
+ * and, or, xor and not, and choosing between two arrays with one. Shapes are
+ * broadcast, and NaN compares as IEEE 754 says.
+ *
+ * Doesn't take the larger or smaller of two values: `maximum` and `minimum`
+ * live elsewhere.
+ */
+
+import array { NdArray, trusted };
+import broadcast { broadcast_positions, broadcast_shapes };
+import elementwise { map, zip_with };
+import error { ArrayError };
+
+/**
+ * Says, value by value, whether `a` equals `b`, broadcasting. NaN equals
+ * nothing, itself included.
+ *
+ * Errors: `ShapeMismatch` when the shapes can't be broadcast together.
+ */
+public fun equal<T: Eq>(a: NdArray<T>, b: NdArray<T>): Result<NdArray<bool>, ArrayError> = zip_with(
+    a,
+    b,
+    fun(x, y) = x == y,
+);
+
+/** Says whether `a` differs from `b`, the opposite of `equal`. Errors: as `equal`. */
+public fun not_equal<T: Eq>(
+    a: NdArray<T>,
+    b: NdArray<T>,
+): Result<NdArray<bool>, ArrayError> = zip_with(a, b, fun(x, y) = x != y);
+
+/**
+ * Says, value by value, whether `a` is below `b`, broadcasting, for numbers.
+ * A comparison with NaN is false.
+ *
+ * Errors: `ShapeMismatch` when the shapes can't be broadcast together.
+ */
+public fun less<T: Num>(a: NdArray<T>, b: NdArray<T>): Result<NdArray<bool>, ArrayError> = zip_with(
+    a,
+    b,
+    fun(x, y) = x < y,
+);
+
+/** Says whether `a` is at most `b`; false with NaN. Errors: as `less`. */
+public fun less_equal<T: Num>(
+    a: NdArray<T>,
+    b: NdArray<T>,
+): Result<NdArray<bool>, ArrayError> = zip_with(a, b, fun(x, y) = x <= y);
+
+/** Says whether `a` is above `b`; false with NaN. Errors: as `less`. */
+public fun greater<T: Num>(
+    a: NdArray<T>,
+    b: NdArray<T>,
+): Result<NdArray<bool>, ArrayError> = zip_with(a, b, fun(x, y) = x > y);
+
+/** Says whether `a` is at least `b`; false with NaN. Errors: as `less`. */
+public fun greater_equal<T: Num>(
+    a: NdArray<T>,
+    b: NdArray<T>,
+): Result<NdArray<bool>, ArrayError> = zip_with(a, b, fun(x, y) = x >= y);
+
+/**
+ * Says, value by value, whether both `a` and `b` are true, broadcasting.
+ *
+ * Errors: `ShapeMismatch` when the shapes can't be broadcast together.
+ */
+public fun logical_and(
+    a: NdArray<bool>,
+    b: NdArray<bool>,
+): Result<NdArray<bool>, ArrayError> = zip_with(a, b, fun(x, y) = x && y);
+
+/** Says whether either of `a` and `b` is true. Errors: as `logical_and`. */
+public fun logical_or(
+    a: NdArray<bool>,
+    b: NdArray<bool>,
+): Result<NdArray<bool>, ArrayError> = zip_with(a, b, fun(x, y) = x || y);
+
+/** Says whether exactly one of `a` and `b` is true. Errors: as `logical_and`. */
+public fun logical_xor(
+    a: NdArray<bool>,
+    b: NdArray<bool>,
+): Result<NdArray<bool>, ArrayError> = zip_with(a, b, fun(x, y) = x != y);
+
+/** Flips every value of `a`. */
+public fun logical_not(a: NdArray<bool>): NdArray<bool> = map(a, fun(x) = !x);
+
+/**
+ * Takes, at each index, `x1`'s value where `condition` is true and `x2`'s
+ * where it is false, with all three shapes broadcast together.
+ *
+ * Errors: `ShapeMismatch` holding the shape broadcast so far and the next
+ * shape, when the three can't be broadcast together; `ShapeTooLarge` when
+ * the shape they broadcast to is too large to count.
+ */
+public fun where<T>(
+    condition: NdArray<bool>,
+    x1: NdArray<T>,
+    x2: NdArray<T>,
+): Result<NdArray<T>, ArrayError> {
+    let shape = broadcast_shapes([condition.shape(), x1.shape(), x2.shape()])?;
+    let (cv, v1, v2) = (condition.values(), x1.values(), x2.values());
+    let from_c = broadcast_positions(condition.shape(), shape);
+    let from_1 = broadcast_positions(x1.shape(), shape);
+    let from_2 = broadcast_positions(x2.shape(), shape);
+    let values = range(0, from_c.len).map(
+        fun(i) = if cv[from_c[i]] { v1[from_1[i]] } else { v2[from_2[i]] },
+    ).collect();
+    Ok(trusted(shape, values))
+}
