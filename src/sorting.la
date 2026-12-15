@@ -1,0 +1,75 @@
+/**
+ * Sorting along an axis, as the array API's `sort` and `argsort` do: stable,
+ * rising or falling, with NaN last either way.
+ */
+
+import array { NdArray, trusted };
+import error { ArrayError };
+import reduce_axis { lanes };
+
+/**
+ * `a` with each lane along `axis` sorted, rising or, with `descending`,
+ * falling. Sorting is stable: equal values, `-0.0` and `0.0` among them, keep
+ * the order they had. NaN goes last whichever way, as in NumPy. The result is
+ * a new array of `a`'s shape.
+ *
+ * Errors: `AxisOutOfRange` when `axis` isn't one of `a`'s, counting back from
+ * -1, a 0-D `a` included.
+ */
+public fun sort<T: Num>(
+    a: NdArray<T>,
+    axis: i64,
+    descending: bool,
+): Result<NdArray<T>, ArrayError> {
+    let split = lanes(a, [axis], true)?;
+    let mut sorted = a.values();
+    for i in 0..split.lanes.len {
+        let lane = split.lanes[i];
+        let order = sorted_positions(lane, descending);
+        for k in 0..order.len {
+            sorted[split.starts[i] + split.pattern[k]] = lane[order[k]];
+        }
+    }
+    Ok(trusted(a.shape(), sorted))
+}
+
+/**
+ * Where each value of the sorted lanes was: for each lane along `axis`, the
+ * positions along it in the order `sort` puts its values, so reading a lane at
+ * its positions gives `sort`'s lane. The result has `a`'s shape.
+ *
+ * Errors: as `sort`.
+ */
+public fun argsort<T: Num>(
+    a: NdArray<T>,
+    axis: i64,
+    descending: bool,
+): Result<NdArray<i64>, ArrayError> {
+    let split = lanes(a, [axis], true)?;
+    let mut positions = [0; a.size()];
+    for i in 0..split.lanes.len {
+        let order = sorted_positions(split.lanes[i], descending);
+        for k in 0..order.len {
+            positions[split.starts[i] + split.pattern[k]] = order[k];
+        }
+    }
+    Ok(trusted(a.shape(), positions))
+}
+
+// The positions of `lane` in sorted order, by Lugha's stable sort: equal
+// values keep their order, and NaN, the one value not equal to itself, goes
+// last whether rising or falling.
+fun sorted_positions<T: Num>(lane: T[], descending: bool): i64[] {
+    let positions: i64[] = range(0, lane.len).collect();
+    positions.sort_by(fun(i, j) {
+        let x = lane[i];
+        let y = lane[j];
+        if x != x {
+            return false;
+        }
+        if y != y {
+            return true;
+        }
+        if descending { x > y } else { x < y }
+    })
+}

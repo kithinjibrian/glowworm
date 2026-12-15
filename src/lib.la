@@ -68,3 +68,4 @@ public import reduce_axis {
 };
 public import scalar { FloorDivisible, Float, Scalar };
 public import slicing { Slice, slice };
+public import sorting { argsort, sort };

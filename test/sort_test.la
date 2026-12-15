@@ -1,0 +1,109 @@
+/** Tests for sorting along an axis, each against NumPy's stable sort. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// [3, nan, -0, 1, 0, -inf, nan, 1, inf]: NaNs, signed zeros, infinities and ties.
+fun awkward(): gw.NdArray<f64> {
+    let inf = 1.0 / 0.0;
+    let nan = 0.0 / 0.0;
+    made(gw.from([9], [3.0, nan, -0.0, 1.0, 0.0, -inf, nan, 1.0, inf]))
+}
+
+// [[3, 1, 2], [1, 3, 1]].
+fun m(): gw.NdArray<i64> = made(gw.from([2, 3], [3, 1, 2, 1, 3, 1]));
+
+@test
+fun floats_sort_with_nan_last_and_ties_kept() {
+    assert_eq(
+        "{made(gw.sort(awkward(), -1, false))}",
+        "array([-inf,  -0.,   0.,   1.,   1.,   3.,  inf,  nan,  nan])",
+    );
+    assert_eq("{made(gw.argsort(awkward(), -1, false))}", "array([5, 2, 4, 3, 7, 0, 8, 1, 6])");
+    assert_eq(
+        "{made(gw.sort(awkward(), 0, true))}",
+        "array([ inf,   3.,   1.,   1.,  -0.,   0., -inf,  nan,  nan])",
+    );
+    assert_eq("{made(gw.argsort(awkward(), 0, true))}", "array([8, 0, 3, 7, 2, 4, 5, 1, 6])");
+}
+
+@test
+fun a_matrix_sorts_along_each_axis() {
+    assert_eq("{made(gw.sort(m(), 0, false))}", "array([[1, 1, 1],\n       [3, 3, 2]])");
+    assert_eq("{made(gw.argsort(m(), 0, false))}", "array([[1, 0, 1],\n       [0, 1, 0]])");
+    assert_eq("{made(gw.sort(m(), 0, true))}", "array([[3, 3, 2],\n       [1, 1, 1]])");
+    assert_eq("{made(gw.argsort(m(), 0, true))}", "array([[0, 1, 0],\n       [1, 0, 1]])");
+    assert_eq("{made(gw.sort(m(), 1, false))}", "array([[1, 2, 3],\n       [1, 1, 3]])");
+    assert_eq("{made(gw.argsort(m(), 1, false))}", "array([[1, 2, 0],\n       [0, 2, 1]])");
+    assert_eq("{made(gw.sort(m(), -1, true))}", "array([[3, 2, 1],\n       [3, 1, 1]])");
+    assert_eq("{made(gw.argsort(m(), -1, true))}", "array([[0, 2, 1],\n       [1, 0, 2]])");
+}
+
+@test
+fun the_middle_axis_of_a_cube_sorts() {
+    let values = [0, 7, 4, 1, 8, 5, 2, 9, 6, 3, 0, 7, 4, 1, 8, 5, 2, 9, 6, 3, 0, 7, 4, 1];
+    let c = made(gw.from([2, 3, 4], values));
+    assert_eq(
+        "{made(gw.sort(c, 1, false))}",
+        "array([[[0, 3, 0, 1],\n        [6, 5, 2, 7],\n        [8, 7, 4, 9]],\n\n       [[0, 1, 4, 1],\n        [2, 7, 6, 3],\n        [4, 9, 8, 5]]])",
+    );
+    assert_eq(
+        "{made(gw.argsort(c, 1, false))}",
+        "array([[[0, 2, 2, 0],\n        [2, 1, 1, 2],\n        [1, 0, 0, 1]],\n\n       [[2, 0, 2, 2],\n        [1, 2, 1, 1],\n        [0, 1, 0, 0]]])",
+    );
+}
+
+@test
+fun views_sort_as_their_copies() {
+    let t = made(gw.matrix_transpose(m()));
+    assert_eq("{made(gw.sort(t, 1, false))}", "array([[1, 3],\n       [1, 3],\n       [1, 2]])");
+    let reversed = made(gw.slice(m(), [gw.Slice.All, gw.Slice.Range(i64.MAX, i64.MIN, -1)]));
+    assert_eq("{made(gw.sort(reversed, 1, false))}", "array([[1, 2, 3],\n       [1, 1, 3]])");
+    assert_eq("{made(gw.argsort(reversed, 1, false))}", "array([[1, 0, 2],\n       [0, 2, 1]])");
+}
+
+@test
+fun empty_arrays_and_length_one_axes() {
+    let empty = made(gw.zeros<f64>([0, 3]));
+    assert_eq(made(gw.sort(empty, 0, false)).shape(), [0, 3]);
+    assert_eq(made(gw.argsort(empty, 1, true)).shape(), [0, 3]);
+    let column = made(gw.from([3, 1], [2, 0, 1]));
+    assert_eq("{made(gw.sort(column, 1, false))}", "{column}");
+    assert_eq("{made(gw.argsort(column, 1, false))}", "array([[0],\n       [0],\n       [0]])");
+}
+
+@test
+fun axes_outside_the_array_are_refused() {
+    assert_eq(
+        error_of(gw.sort(made(gw.full([], 5)), 0, false)),
+        Some(gw.ArrayError.AxisOutOfRange(0, [])),
+    );
+    assert_eq(error_of(gw.argsort(m(), 2, false)), Some(gw.ArrayError.AxisOutOfRange(2, [2, 3])));
+    assert_eq(error_of(gw.sort(m(), -3, true)), Some(gw.ArrayError.AxisOutOfRange(-3, [2, 3])));
+}
+
+@test
+fun each_lane_read_at_its_argsort_positions_is_sorted() {
+    let values = [5, 2, 9, 2, 7, 1, 1, 8, 3, 6, 0, 4];
+    let a = made(gw.from([3, 4], values));
+    let order = made(gw.argsort(a, 1, false));
+    let sorted = made(gw.sort(a, 1, false));
+    for row in 0..3 {
+        let lane = made(gw.slice(a, [gw.Slice.At(row)]));
+        let positions = made(gw.slice(order, [gw.Slice.At(row)]));
+        assert_eq(
+            "{made(gw.take(lane, positions, 0))}",
+            "{made(gw.slice(sorted, [gw.Slice.At(row)]))}",
+        );
+    }
+}

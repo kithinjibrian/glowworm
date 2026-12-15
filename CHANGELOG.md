@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Sorting:** `sort(a, axis, descending)` and `argsort(a, axis, descending)` sort each lane along an axis, stably, with NaN last either way, as the array API's `sort` and NumPy's stable sort do.
 - **`glowworm_blas`, fast float `matmul` through OpenBLAS:** a separate package in `blas/` whose `matmul` is a drop-in for glowworm's on `f64`, sending products of two matrices to OpenBLAS (a 400 × 400 product in about 4 ms instead of 2.6 s). A program using it grants `allow = ["ffi"]`; glowworm itself still calls no C. `lughac test` from the top folder now runs its tests too, so it needs OpenBLAS installed.
 - **`values()` is public:** an array's values in row-major order, as one list, for other packages to read.
 - **Pick and write by lists of positions:** `take(a, indices, axis)` picks positions along an axis in any order, with repeats and negative positions, as the array API's `take` does, and `a.set_take(indices, axis, values)` writes there, broadcasting `values`.
