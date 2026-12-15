@@ -18,7 +18,7 @@ Lugha's arrays are values on a shared, copy-on-write buffer: copying an `NdArray
 ## Rules every part keeps
 
 1. **An array's shape always fits its values.** Every public way to make or change an array checks this, so no other function has to.
-2. **A bad input is a value, not a crash.** A shape, index or value the caller passed that the library can't use returns a `Result` error saying what went wrong, naming the shape or index. The library never panics on what a caller passed.
+2. **A bad input is a value, not a crash.** A shape, index or value the caller passed that the library can't use returns a `Result` error saying what went wrong, naming the shape or index. The library never panics on what a caller passed, except through an operator, which can't return an error (see "Arithmetic").
 3. **Operations touch nothing outside themselves.** Making and working on arrays take no capabilities (`Console`, `Fs`, `Clock`), so the same inputs always give the same answer. glowworm calls no C, so a program using it never has to grant `allow = ["ffi"]`.
 
 ## Errors
@@ -56,9 +56,7 @@ Arithmetic is named functions returning a `Result`: `add(a, b)`, `subtract`, `mu
 
 **Float functions follow NumPy's rules**: they return an array, since a value outside a function's domain gives NaN or infinity rather than failing, except those of two arrays (`pow`, `atan2`), which broadcast and so return a `Result`. `round` takes a half to the even neighbour, as NumPy and the array API do, not away from zero as Lugha's does. `abs` is for integers and floats alike, beside `negative`: it returns a `Result` for `i64.MIN`, and gives `0.0` for `-0.0`, as NumPy does.
 
-**There are no operators between two arrays.** In Lugha an operator such as `+` must return the array itself, not a `Result`, so `a + b` on two arrays of different shapes could only panic. Every library surveyed panics there instead. Operators can be added later without breaking anyone's code; taking them away could not be done without breaking it.
-
-**Operators between an array and a single value are allowed:** `a * 2.0`, `a + 1.0`, `a - 1.0`, `a / 2.0` and `-a` keep the array's shape, so they can't fail on shape. For floats they can't fail at all. For integers they could overflow, and an operator can't return an error, so these operators are for `Float` types only; integers use the named functions.
+**Operators are the named functions, panicking where those return an error.** In Lugha an operator such as `+` must return the array itself, not a `Result`. So glowworm follows Lugha's own pairing of a panicking operator with a checked method (`xs[i]` and `xs.get(i)`, `x + y` and `x.checked_add(y)`): `a + b`, `a - b` and `a * b` are `add`, `subtract` and `multiply`, broadcasting the same way, and panic with their error's text for shapes that can't be broadcast together or an integer overflow. `a / b` is `divide`, for floats only. With a single value, `a + k`, `a - k`, `a * k` and `-a` work for every `Scalar` type, the value broadcast as a 0-D array, and `a / k` for floats. Integers have no `/` or `%`, since Lugha's truncate toward zero and glowworm's integer division is `floor_divide` and `remainder`, which round down. There is no single value on the left (`2.0 * a`), which would need an impl on `f64` itself, and no comparison operators, which must give one `bool`. The named functions stay the checked way: a caller who wants the error calls them.
 
 ## Reading and slicing
 

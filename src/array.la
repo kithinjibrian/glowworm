@@ -1,19 +1,18 @@
 /**
  * The array type, the ways to make one, each checking that the shape fits its
- * values, reading and writing one value by its index, and the operators
- * between a float array and a single float, which Lugha requires to live
- * beside the type.
- *
- * Doesn't do arithmetic on arrays.
+ * values, reading and writing one value by its index, and the operators,
+ * which Lugha requires to live beside the type. The operators' arithmetic is
+ * `arith.la`'s named functions.
  */
 
+import arith { add, divide, multiply, negative, subtract };
 import broadcast { broadcast_to };
 import error { ArrayError };
 import format { show_array };
 import indexing { placed };
 import mask { masked };
 import print { Printable };
-import scalar { Float };
+import scalar { Float, Scalar };
 import slicing { Slice, selection };
 
 /**
@@ -377,30 +376,68 @@ impl<T: Printable> Display for NdArray<T> {
     fun show(self): string = show_array(self.shape, self.values());
 }
 
-/** `a + k`: `a`'s shape, with `k` added to each value, as IEEE 754 adds. */
-impl<T: Float + Num> Add<T> for NdArray<T> {
-    fun add(self, k: T): NdArray<T> = trusted(self.shape, self.values().map(fun(x) = x + k));
+// The operators below are the named functions of `arith.la`, so they
+// broadcast and check overflow exactly as those do. An operator can't return
+// an error, so where its function returns one it panics with that error's
+// text, as Lugha's `xs[i]` panics where `xs.get(i)` gives `None`.
+
+/**
+ * `a + b`: `add(a, b)`, broadcasting. Panics where `add` returns an error:
+ * shapes that can't be broadcast together, or an integer overflow.
+ */
+impl<T: Scalar> Add<NdArray<T>> for NdArray<T> {
+    fun add(self, b: NdArray<T>): NdArray<T> = or_panic(add(self, b));
 }
 
-/** `a - k`: `a`'s shape, with `k` taken from each value. */
-impl<T: Float + Num> Sub<T> for NdArray<T> {
-    fun sub(self, k: T): NdArray<T> = trusted(self.shape, self.values().map(fun(x) = x - k));
+/** `a + k`: `k` added to each value. Panics on an integer overflow. */
+impl<T: Scalar> Add<T> for NdArray<T> {
+    fun add(self, k: T): NdArray<T> = or_panic(add(self, single(k)));
 }
 
-/** `a * k`: `a`'s shape, with each value multiplied by `k`. */
-impl<T: Float + Num> Mul<T> for NdArray<T> {
-    fun mul(self, k: T): NdArray<T> = trusted(self.shape, self.values().map(fun(x) = x * k));
+/** `a - b`: `subtract(a, b)`, broadcasting. Panics as `a + b` does. */
+impl<T: Scalar> Sub<NdArray<T>> for NdArray<T> {
+    fun sub(self, b: NdArray<T>): NdArray<T> = or_panic(subtract(self, b));
+}
+
+/** `a - k`: `k` taken from each value. Panics on an integer overflow. */
+impl<T: Scalar> Sub<T> for NdArray<T> {
+    fun sub(self, k: T): NdArray<T> = or_panic(subtract(self, single(k)));
+}
+
+/** `a * b`: `multiply(a, b)`, broadcasting. Panics as `a + b` does. */
+impl<T: Scalar> Mul<NdArray<T>> for NdArray<T> {
+    fun mul(self, b: NdArray<T>): NdArray<T> = or_panic(multiply(self, b));
+}
+
+/** `a * k`: each value multiplied by `k`. Panics on an integer overflow. */
+impl<T: Scalar> Mul<T> for NdArray<T> {
+    fun mul(self, k: T): NdArray<T> = or_panic(multiply(self, single(k)));
 }
 
 /**
- * `a / k`: `a`'s shape, with each value divided by `k`; dividing by zero
- * gives infinity or NaN, as IEEE 754 says.
+ * `a / b`: `divide(a, b)`, broadcasting, for floats only, as `divide` is;
+ * dividing by zero gives infinity or NaN. Panics on shapes that can't be
+ * broadcast together.
  */
-impl<T: Float + Num> Div<T> for NdArray<T> {
-    fun div(self, k: T): NdArray<T> = trusted(self.shape, self.values().map(fun(x) = x / k));
+impl<T: Float + Num> Div<NdArray<T>> for NdArray<T> {
+    fun div(self, b: NdArray<T>): NdArray<T> = or_panic(divide(self, b));
 }
 
-/** `-a`: `a`'s shape, with each value's sign turned, so `0.0` gives `-0.0`. */
-impl<T: Float + Num> Neg for NdArray<T> {
-    fun neg(self): NdArray<T> = trusted(self.shape, self.values().map(fun(x) = -x));
+/** `a / k`: each value divided by `k`, for floats only; never panics. */
+impl<T: Float + Num> Div<T> for NdArray<T> {
+    fun div(self, k: T): NdArray<T> = or_panic(divide(self, single(k)));
 }
+
+/** `-a`: `negative(a)`, so `0.0` gives `-0.0`. Panics for `i64.MIN`. */
+impl<T: Scalar> Neg for NdArray<T> {
+    fun neg(self): NdArray<T> = or_panic(negative(self));
+}
+
+// `k` as a 0-D array, which broadcasts against any shape.
+fun single<T>(k: T): NdArray<T> = trusted([], [k]);
+
+// The array in `r`, or a panic with its error's text.
+fun or_panic<T>(r: Result<NdArray<T>, ArrayError>): NdArray<T> = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};

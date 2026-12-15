@@ -72,7 +72,7 @@ The bad one says where the work was planned and which files moved; it never says
 
 ## SECURITY
 
-- Never trust input (shapes, indexes, values read from files or CLI args) without validating it: a bad shape or an index out of range must be refused with an error, never a panic.
+- Never trust input (shapes, indexes, values read from files or CLI args) without validating it: a bad shape or an index out of range must be refused with an error, never a panic. The one exception is an operator (`+`, `-`, `*`, `/`, unary `-`), which can't return an error: it panics with the error its named function returns, and that function is the checked way.
 - Never hardcode credentials, keys or tokens, not even in examples.
 
 ## PROTECTED FILES
@@ -107,7 +107,7 @@ glowworm is one library package, laid out as `lughac init --lib` made it: `src/l
 The rules the library's code follows:
 
 1. **Operations touch nothing outside themselves.** Making, reading and working on an array take no capabilities (`Console`, `Fs`, `Clock`), so the same inputs always give the same answer and stay testable. Printing and reading files are the caller's.
-2. **A bad input is a value, not a crash.** A shape that doesn't fit its values, a negative dimension or an index out of range returns a `Result` error saying what went wrong, naming the shape or index; the library never panics on what a caller passed.
+2. **A bad input is a value, not a crash.** A shape that doesn't fit its values, a negative dimension or an index out of range returns a `Result` error saying what went wrong, naming the shape or index; the library never panics on what a caller passed. The one exception is an operator, which can't return an error: it panics with the error its named function (`add`, `divide`, …) would return, as Lugha's `xs[i]` panics where `xs.get(i)` gives `None`. A caller who wants the error calls the function.
 3. **An array's shape always fits its values.** Every public way to make or change an array checks this, so no other function has to.
 4. **Values are stored flat, in row-major order** (the last dimension changes fastest), unless the design document decides otherwise.
 

@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Operators between arrays:** `a + b`, `a - b`, `a * b` broadcast as `add`, `subtract` and `multiply` do, for integers and floats, and `a / b` divides floats. Integer arrays now take `a + 1`, `a - 1`, `a * 2` and `-a` too. An operator can't return an error, so it panics with the error its named function returns, for shapes that can't be broadcast together or an integer overflow; the named functions are still the checked way.
 - **Weighted picks:** `weighted_choice(mut rng, a, shape, axis, replace, weights)` picks slices as `choice` does, each with the chance its weight gives it, with or without repeats. Weights are any non-negative numbers, divided by their total, so counts work as they are.
 - **Random order and picks:** `permutation(mut rng, n)` gives `0..n` in random order, `shuffle(mut rng, a, axis)` a new array with the slices along an axis in random order, and `choice(mut rng, a, shape, axis, replace)` picks slices at random, with or without repeats, as NumPy's `Generator` does.
 - **Random arrays:** `uniform`, `normal` and `integers` fill an array of any shape from an `Rng` of `std.random` that the caller passes as `mut rng`, so a seed always gives the same arrays and each call moves the generator on. Parameters that make no distribution are the new `BadDistribution` error.

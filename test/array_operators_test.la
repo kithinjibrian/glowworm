@@ -1,0 +1,135 @@
+/**
+ * Tests for the operators between arrays, and for integer arrays: each gives
+ * what its named function gives, and panics with that function's error.
+ */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// [[1, 2, 3], [4, 5, 6]].
+fun a(): gw.NdArray<i64> = made(gw.from([2, 3], [1, 2, 3, 4, 5, 6]));
+
+// [10, 20, 30].
+fun row(): gw.NdArray<i64> = made(gw.from([3], [10, 20, 30]));
+
+// [[100], [200]].
+fun column(): gw.NdArray<i64> = made(gw.from([2, 1], [100, 200]));
+
+// [nan, inf, -0.0, 2.5].
+fun odd_floats(): gw.NdArray<f64> = made(gw.from([4], [0.0 / 0.0, 1.0 / 0.0, -0.0, 2.5]));
+
+// [-0.0, -inf, 4.0, 0.0].
+fun more_floats(): gw.NdArray<f64> = made(gw.from([4], [-0.0, -1.0 / 0.0, 4.0, 0.0]));
+
+// Each value printed in full, so NaN and -0.0 can be compared.
+fun each(x: gw.NdArray<f64>): string[] = x.values().map(fun(v) = "{v}");
+
+// An operator a test makes panic.
+enum Op {
+    Plus,
+    Minus,
+    Times,
+    PlusOne,
+    TimesTwo,
+    Negate,
+}
+
+// `x op y` for integers; `y` is unused by the single-value operators.
+fun apply(op: Op, x: gw.NdArray<i64>, y: gw.NdArray<i64>): gw.NdArray<i64> = match op {
+    .Plus => x + y,
+    .Minus => x - y,
+    .Times => x * y,
+    .PlusOne => x + 1,
+    .TimesTwo => x * 2,
+    .Negate => -x,
+};
+
+// `x / y` for floats.
+fun divided(x: gw.NdArray<f64>, y: gw.NdArray<f64>): gw.NdArray<f64> = x / y;
+
+// Whether `apply(op, x, y)` panics with a message starting `text`.
+fun panics_with(op: Op, x: gw.NdArray<i64>, y: gw.NdArray<i64>, text: string): bool {
+    let outcome = scope s independent {
+        let t = s.spawn(apply(op, x, y));
+        t.join()
+    };
+    match outcome {
+        .Ok(.Err(.Panicked(message))) => message.starts_with(text),
+        _ => false,
+    }
+}
+
+@test
+fun integer_operators_between_arrays_match_their_functions() {
+    assert_eq("{a() + a()}", "{made(gw.add(a(), a()))}");
+    assert_eq("{a() + row()}", "array([[11, 22, 33],\n       [14, 25, 36]])");
+    assert_eq("{a() - column()}", "array([[ -99,  -98,  -97],\n       [-196, -195, -194]])");
+    assert_eq("{a() * row()}", "{made(gw.multiply(a(), row()))}");
+    assert_eq("{column() * row()}", "{made(gw.multiply(column(), row()))}");
+    assert_eq("{row() - a()}", "{made(gw.subtract(row(), a()))}");
+}
+
+@test
+fun float_operators_between_arrays_match_their_functions() {
+    let x = odd_floats();
+    let y = more_floats();
+    assert_eq(each(x + y), each(made(gw.add(x, y))));
+    assert_eq(each(x - y), each(made(gw.subtract(x, y))));
+    assert_eq(each(x * y), each(made(gw.multiply(x, y))));
+    assert_eq(each(x / y), each(made(gw.divide(x, y))));
+    assert_eq(each(-x), ["NaN", "-inf", "0.0", "-2.5"]);
+    assert_eq(each(x * 2.0), ["NaN", "inf", "-0.0", "5.0"]);
+}
+
+@test
+fun integers_take_single_values() {
+    assert_eq("{a() + 1}", "array([[2, 3, 4],\n       [5, 6, 7]])");
+    assert_eq("{a() - 1}", "array([[0, 1, 2],\n       [3, 4, 5]])");
+    assert_eq("{a() * 2}", "array([[ 2,  4,  6],\n       [ 8, 10, 12]])");
+    assert_eq("{-a()}", "array([[-1, -2, -3],\n       [-4, -5, -6]])");
+    assert_eq("{made(gw.full([], 7)) * 3}", "array(21)");
+    let empty = made(gw.zeros<i64>([0, 3]));
+    assert_eq((empty + 1).shape(), [0, 3]);
+    assert_eq((empty + row()).shape(), [0, 3]);
+    assert_eq((-empty).shape(), [0, 3]);
+}
+
+@test
+fun operators_chain_and_assign() {
+    assert_eq("{a() * a() - a()}", "array([[ 0,  2,  6],\n       [12, 20, 30]])");
+    let x = made(gw.linspace(0.0, 1.0, 3));
+    assert_eq("{x / (x + 1.0)}", "array([0.        , 0.33333333, 0.5       ])");
+    let mut total = a();
+    total += row();
+    total *= 2;
+    total -= a();
+    assert_eq("{total}", "array([[21, 42, 63],\n       [24, 45, 66]])");
+    let mut halves = x;
+    halves /= x + 1.0;
+    assert_eq("{halves}", "{divided(x, x + 1.0)}");
+}
+
+@test
+fun bad_shapes_and_overflows_panic_with_the_functions_error() {
+    let pair = made(gw.from([2], [1, 2]));
+    assert(panics_with(Op.Plus, a(), pair, "shapes [2, 3] and [2] can't be broadcast together"));
+    assert(panics_with(Op.Minus, a(), pair, "shapes [2, 3] and [2] can't be broadcast together"));
+    assert(panics_with(Op.Times, pair, a(), "shapes [2] and [2, 3] can't be broadcast together"));
+    let biggest = made(gw.full([1], i64.MAX));
+    assert(panics_with(Op.PlusOne, biggest, biggest, "arithmetic overflowed at index [0]"));
+    assert(panics_with(Op.TimesTwo, biggest, biggest, "arithmetic overflowed at index [0]"));
+    assert(panics_with(Op.Plus, biggest, biggest, "arithmetic overflowed at index [0]"));
+    assert(
+        panics_with(
+            Op.Negate,
+            made(gw.full([1], i64.MIN)),
+            biggest,
+            "arithmetic overflowed at index [0]",
+        ),
+    );
+    assert(!panics_with(Op.Plus, a(), row(), ""));
+}
