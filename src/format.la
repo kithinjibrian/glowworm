@@ -1,10 +1,13 @@
 /**
  * Writes an array as text, as NumPy prints it: values nested by axis inside
  * `array(…)`, right-aligned to a common width, and shortened when large.
+ * Each value's text comes from its type's `Printable`, given the values
+ * printed, so floats print as NumPy prints them.
  *
- * Doesn't wrap long lines or format floats as NumPy does: a value prints as
- * its own `Display` gives it.
+ * Doesn't wrap long lines.
  */
+
+import print { Printable };
 
 // An array holding more values than this is shortened, as NumPy's default
 // threshold does.
@@ -25,9 +28,9 @@ const OPENING: string = "array(";
  * Writes the array of `shape` holding `values` in row-major order. The shape
  * must fit the values.
  */
-fun show_array<T: Display>(shape: i64[], values: T[]): string {
+fun show_array<T: Printable>(shape: i64[], values: T[]): string {
     if shape.len == 0 {
-        return "{OPENING}{values[0]})";
+        return "{OPENING}{T.show_values(values)[0]})";
     }
     if values.len == 0 {
         // There are no values to show the shape by, so it is written out
@@ -45,8 +48,17 @@ fun show_array<T: Display>(shape: i64[], values: T[]): string {
         shorten,
         width: 0,
     };
-    let width = widest(layout, values, 0, 0);
-    let body = write_axis(Layout { width, ..layout }, values, 0, 0);
+    // Only the values printed are given to `show_values`, as NumPy judges a
+    // shortened array's format by its edges; hidden ones get no text.
+    let mut positions: i64[] = [];
+    printed(layout, 0, 0, mut positions);
+    let shown_texts = T.show_values(positions.map(fun(at) = values[at]));
+    let mut texts = [""; values.len];
+    for i in 0..positions.len {
+        texts[positions[i]] = shown_texts[i];
+    }
+    let width = widest(layout, texts, 0, 0);
+    let body = write_axis(Layout { width, ..layout }, texts, 0, 0);
     if shorten {
         return "{OPENING}{body}, shape={shape.debug()})";
     }
@@ -96,17 +108,32 @@ fun shown(length: i64, shorten: bool): i64[] {
     positions
 }
 
+// Adds to `positions` the flat position of every value printed in the part
+// of the array from `axis` on, starting at flat position `start`.
+fun printed(layout: Layout, axis: i64, start: i64, mut positions: i64[]) {
+    for position of shown(layout.shape[axis], layout.shorten) {
+        if position != GAP {
+            let at = start + position * layout.strides[axis];
+            if axis == layout.shape.len - 1 {
+                positions.push(at);
+            } else {
+                printed(layout, axis + 1, at, mut positions);
+            }
+        }
+    }
+}
+
 // The widest printed value in the part of the array from `axis` on, starting
 // at flat position `start`. Hidden values don't count, as in NumPy.
-fun widest<T: Display>(layout: Layout, values: T[], axis: i64, start: i64): i64 {
+fun widest(layout: Layout, texts: string[], axis: i64, start: i64): i64 {
     let mut most = 0;
     for position of shown(layout.shape[axis], layout.shorten) {
         if position != GAP {
             let at = start + position * layout.strides[axis];
             let width = if axis == layout.shape.len - 1 {
-                "{values[at]}".char_count()
+                texts[at].char_count()
             } else {
-                widest(layout, values, axis + 1, at)
+                widest(layout, texts, axis + 1, at)
             };
             if width > most {
                 most = width;
@@ -118,7 +145,7 @@ fun widest<T: Display>(layout: Layout, values: T[], axis: i64, start: i64): i64 
 
 // Writes the part of the array from `axis` on, starting at flat position
 // `start`, as one bracketed list.
-fun write_axis<T: Display>(layout: Layout, values: T[], axis: i64, start: i64): string {
+fun write_axis(layout: Layout, texts: string[], axis: i64, start: i64): string {
     let last = axis == layout.shape.len - 1;
     let mut items: string[] = [];
     for position of shown(layout.shape[axis], layout.shorten) {
@@ -127,10 +154,10 @@ fun write_axis<T: Display>(layout: Layout, values: T[], axis: i64, start: i64): 
         } else {
             let at = start + position * layout.strides[axis];
             if last {
-                let text = "{values[at]}";
+                let text = texts[at];
                 items.push(" ".repeat(layout.width - text.char_count()) + text);
             } else {
-                items.push(write_axis(layout, values, axis + 1, at));
+                items.push(write_axis(layout, texts, axis + 1, at));
             }
         }
     }

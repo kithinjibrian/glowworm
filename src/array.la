@@ -10,6 +10,7 @@
 import broadcast { broadcast_to };
 import error { ArrayError };
 import format { show_array };
+import print { Printable };
 import scalar { Float };
 import slicing { Slice, selection };
 
@@ -180,7 +181,7 @@ fun trusted<T>(shape: i64[], values: T[]): NdArray<T> = NdArray { shape, data: v
  * values, the first and last three entries of each long axis with the shape
  * after.
  */
-impl<T: Display> Display for NdArray<T> {
+impl<T: Printable> Display for NdArray<T> {
     fun show(self): string = show_array(self.shape, self.data);
 }
 

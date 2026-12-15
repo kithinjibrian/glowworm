@@ -168,18 +168,18 @@ fun maximum_and_minimum_keep_nan() {
     let nan = 0.0 / 0.0;
     let a = of([nan, 1.0, 1.0, nan]);
     let b = of([1.0, nan, 2.0, nan]);
-    assert_eq(shown(made(gw.maximum(a, b))), "array([NaN, NaN, 2.0, NaN])");
-    assert_eq(shown(made(gw.minimum(a, b))), "array([NaN, NaN, 1.0, NaN])");
+    assert_eq(shown(made(gw.maximum(a, b))), "array([nan, nan,  2., nan])");
+    assert_eq(shown(made(gw.minimum(a, b))), "array([nan, nan,  1., nan])");
 }
 
 @test
 fun equal_values_give_the_second() {
     let neg = scalar(-0.0);
     let pos = scalar(0.0);
-    assert_eq(shown(made(gw.maximum(neg, pos))), "array(0.0)");
-    assert_eq(shown(made(gw.maximum(pos, neg))), "array(-0.0)");
-    assert_eq(shown(made(gw.minimum(neg, pos))), "array(0.0)");
-    assert_eq(shown(made(gw.minimum(pos, neg))), "array(-0.0)");
+    assert_eq(shown(made(gw.maximum(neg, pos))), "array(0.)");
+    assert_eq(shown(made(gw.maximum(pos, neg))), "array(-0.)");
+    assert_eq(shown(made(gw.minimum(neg, pos))), "array(0.)");
+    assert_eq(shown(made(gw.minimum(pos, neg))), "array(-0.)");
 }
 
 @test
@@ -203,14 +203,14 @@ fun clip_with_crossed_bounds_gives_the_upper() {
 @test
 fun clip_keeps_nan_from_any_input() {
     let nan = 0.0 / 0.0;
-    assert_eq(shown(made(gw.clip(of([nan, 1.0]), scalar(0.0), scalar(2.0)))), "array([NaN, 1.0])");
+    assert_eq(shown(made(gw.clip(of([nan, 1.0]), scalar(0.0), scalar(2.0)))), "array([nan,  1.])");
     assert_eq(
         shown(made(gw.clip(of([1.0, 1.0]), of([nan, 0.0]), scalar(2.0)))),
-        "array([NaN, 1.0])",
+        "array([nan,  1.])",
     );
     assert_eq(
         shown(made(gw.clip(of([1.0, 1.0]), scalar(0.0), of([2.0, nan])))),
-        "array([1.0, NaN])",
+        "array([ 1., nan])",
     );
 }
 

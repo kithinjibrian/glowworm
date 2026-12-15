@@ -34,7 +34,7 @@ fun each_reduction_along_axis_0() {
     assert_eq(shown(made(gw.max_axis(m, 0, false))), "array([3, 5, 9])");
     assert_eq(shown(made(gw.argmin_axis(m, 0, false))), "array([1, 0, 0])");
     assert_eq(shown(made(gw.argmax_axis(m, 0, false))), "array([0, 1, 1])");
-    assert_eq(shown(made(gw.mean_axis(quarters(), 0, false))), "array([2.0, 4.0])");
+    assert_eq(shown(made(gw.mean_axis(quarters(), 0, false))), "array([2., 4.])");
     assert_eq(shown(made(gw.all_axis(flags(), 0, false))), "array([ true, false])");
     assert_eq(shown(made(gw.any_axis(flags(), 0, false))), "array([true, true])");
 }
@@ -60,7 +60,7 @@ fun keep_leaves_the_axis_as_length_1_and_broadcasts_back() {
     assert_eq(made(gw.argmax_axis(m, 0, true)).shape(), [1, 3]);
     let x = made(gw.from([2, 2], [1.0, 3.0, 2.0, 6.0]));
     let centred = made(gw.subtract(x, made(gw.mean_axis(x, 1, true))));
-    assert_eq(shown(centred), "array([[-1.0,  1.0],\n       [-2.0,  2.0]])");
+    assert_eq(shown(centred), "array([[-1.,  1.],\n       [-2.,  2.]])");
 }
 
 @test
@@ -122,7 +122,7 @@ fun an_overflow_names_its_index_in_the_array() {
 fun nan_and_ties_stay_in_their_lane() {
     let nan = 0.0 / 0.0;
     let x = made(gw.from([2, 3], [1.0, nan, 2.0, 7.0, 7.0, 3.0]));
-    assert_eq(shown(made(gw.max_axis(x, 1, false))), "array([NaN, 7.0])");
+    assert_eq(shown(made(gw.max_axis(x, 1, false))), "array([nan,  7.])");
     assert_eq(shown(made(gw.argmax_axis(x, 1, false))), "array([1, 0])");
 }
 

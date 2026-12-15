@@ -90,7 +90,9 @@ array([[1, 2, 3],
 
 A 0-D array prints its one value, `array(7)`. An array of more than 1000 values is shortened to its first and last three along each axis, with `...` between and its shape shown after, as `shape=[110, 10]`: shapes are written as glowworm writes them everywhere, not as Python tuples. An empty array has no values to show its shape by, so one with more than one axis prints it: `array([], shape=[0, 4])`. No `dtype` is printed, since the element type is in the array's type. Printing keeps no settings: the threshold and edge counts are fixed at NumPy's defaults.
 
-Lines longer than 75 characters wrap, and floats line up on their decimal points, as in NumPy; both are still to come, and until then a row prints on one line and a float as Lugha prints it.
+Lines longer than 75 characters wrap, as in NumPy; that is still to come, and until then a row prints on one line.
+
+**Floats print as NumPy's defaults print them**: at most 8 decimals, the fewest that give a value back, rounded from its exact value with ties to even, trailing zeros trimmed to the point (`1.`); points lined up; scientific notation when, among the finite non-zero values printed, the largest is at least `1e8`, the smallest below `1e-4`, or the largest over 1000 times the smallest; and `inf`, `-inf`, `nan` and `-0.` as NumPy writes them. The format is judged over the values printed, so a shortened array is judged by its edges. Each element type says how a list of its values prints through the `Printable` interface, whose default prints each with `Display`; `f64` replaces it. Lugha can neither specialise the array's `Display` for floats nor test a value's type, so this is the one way to give floats their own rules, and a caller's own element type needs only `impl gw.Printable for T {}`.
 
 ## Views
 

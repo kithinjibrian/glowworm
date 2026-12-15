@@ -96,7 +96,7 @@ fun floats_reach_infinity_instead_of_overflowing() {
 @test
 fun negative_of_a_float_zero_is_negative_zero() {
     let zeros = made(gw.zeros<f64>([2]));
-    assert_eq("{made(gw.negative(zeros))}", "array([-0.0, -0.0])");
+    assert_eq("{made(gw.negative(zeros))}", "array([-0., -0.])");
 }
 
 @test
@@ -110,15 +110,15 @@ fun negative_turns_every_sign() {
 @test
 fun divide_divides_floats_and_broadcasts() {
     let x = made(gw.linspace(1.0, 4.0, 4));
-    assert_eq("{made(gw.divide(x, made(gw.full([4], 2.0))))}", "array([0.5, 1.0, 1.5, 2.0])");
-    assert_eq("{made(gw.divide(x, scalar(4.0)))}", "array([0.25,  0.5, 0.75,  1.0])");
+    assert_eq("{made(gw.divide(x, made(gw.full([4], 2.0))))}", "array([0.5, 1. , 1.5, 2. ])");
+    assert_eq("{made(gw.divide(x, scalar(4.0)))}", "array([0.25, 0.5 , 0.75, 1.  ])");
 }
 
 @test
 fun divide_by_zero_follows_ieee_754() {
     let x = made(gw.from([3], [1.0, -1.0, 0.0]));
     let q = made(gw.divide(x, made(gw.zeros<f64>([3]))));
-    assert_eq("{q}", "array([ inf, -inf,  NaN])");
+    assert_eq("{q}", "array([ inf, -inf,  nan])");
 }
 
 @test

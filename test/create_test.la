@@ -33,15 +33,15 @@ fun full_takes_any_element_type() {
 fun zeros_and_ones_by_the_type_written() {
     assert_eq("{made(gw.zeros<i64>([3]))}", "array([0, 0, 0])");
     assert_eq("{made(gw.ones<i64>([3]))}", "array([1, 1, 1])");
-    assert_eq("{made(gw.zeros<f64>([2]))}", "array([0.0, 0.0])");
-    assert_eq("{made(gw.ones<f64>([2]))}", "array([1.0, 1.0])");
+    assert_eq("{made(gw.zeros<f64>([2]))}", "array([0., 0.])");
+    assert_eq("{made(gw.ones<f64>([2]))}", "array([1., 1.])");
 }
 
 @test
 fun zeros_and_ones_by_the_type_of_the_result() {
     let z: gw.NdArray<f64> = made(gw.zeros([2]));
     let o: gw.NdArray<i64> = made(gw.ones([2]));
-    assert_eq("{z}", "array([0.0, 0.0])");
+    assert_eq("{z}", "array([0., 0.])");
     assert_eq("{o}", "array([1, 1])");
 }
 
@@ -107,6 +107,10 @@ impl gw.Scalar for Cents {
 impl Display for Cents {
     fun show(self): string = "{self.amount}c";
 }
+
+// Printing an array of Cents needs it to be Printable; the default prints
+// each value as its Display gives it.
+impl gw.Printable for Cents {}
 
 @test
 fun a_callers_own_type_can_be_a_scalar() {
@@ -196,7 +200,7 @@ fun eye_puts_ones_on_the_diagonal() {
         "array([[1, 0, 0],\n       [0, 1, 0],\n       [0, 0, 1]])",
     );
     assert_eq("{made(gw.eye<i64>(2, 3, 1))}", "array([[0, 1, 0],\n       [0, 0, 1]])");
-    assert_eq("{made(gw.eye<f64>(2, 2, -1))}", "array([[0.0, 0.0],\n       [1.0, 0.0]])");
+    assert_eq("{made(gw.eye<f64>(2, 2, -1))}", "array([[0., 0.],\n       [1., 0.]])");
 }
 
 @test

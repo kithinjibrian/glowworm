@@ -1,0 +1,251 @@
+/**
+ * How each element type's values print in an array. Most print as their own
+ * `Display` gives them; floats print as NumPy prints them: at most 8
+ * decimals, points lined up, and scientific notation when the values span
+ * too wide a range.
+ *
+ * Doesn't lay the array out: that is `format`'s.
+ */
+
+/**
+ * An element type an array can print. `show_values` is given every value
+ * that will be printed at once, since a float's text depends on the others;
+ * by default each prints as its `Display` gives it. glowworm implements it
+ * for `i64`, `bool`, `string` and `f64`; a caller's own element type needs
+ * only `impl gw.Printable for T {}`.
+ */
+public interface Printable: Display {
+    /** The text of each of `values`, in order. */
+    fun show_values(values: Self[]): string[] = values.map(fun(value) = "{value}");
+}
+
+impl Printable for i64 {}
+
+impl Printable for bool {}
+
+impl Printable for string {}
+
+impl Printable for f64 {
+    fun show_values(values: f64[]): string[] = numpy_floats(values);
+}
+
+// NumPy's default precision: at most this many decimals, or digits after a
+// scientific mantissa's point.
+const PRECISION: i64 = 8;
+
+// A float's digits: its value is d₁.d₂d₃… × 10^exponent. No digits for zero;
+// no trailing zeros.
+struct Digits {
+    digits: string,
+    exponent: i64,
+}
+
+// `values` as NumPy prints them by default, all of one width.
+fun numpy_floats(values: f64[]): string[] {
+    let finite: f64[] = values.filter(fun(x) = x == x && x - x == 0.0);
+    let mut largest = 0.0;
+    let mut smallest = 0.0;
+    for x of finite {
+        let size = if x < 0.0 { -x } else { x };
+        if size > 0.0 {
+            if size > largest {
+                largest = size;
+            }
+            if smallest == 0.0 || size < smallest {
+                smallest = size;
+            }
+        }
+    }
+    let scientific = largest > 0.0 && (largest >= 1.0e8 || smallest < 1.0e-4 || largest / smallest > 1000.0);
+    let parts: Part[] = finite.map(
+        fun(x) = if scientific { scientific_part(x) } else { positional_part(x) },
+    );
+    // How wide the whole part, with its sign, and what follows the point are.
+    let mut left = 0;
+    let mut right = 0;
+    let mut exp_width = 2;
+    for part of parts {
+        left = max(left, part.whole.char_count());
+        right = max(right, part.fraction.char_count());
+        exp_width = max(exp_width, part.exp_digits.char_count());
+    }
+    let after = if scientific { right + 2 + exp_width } else { right };
+    // inf, -inf and nan, when there are any, are right-aligned to the
+    // others, widening them if need be.
+    let negative_inf = values.filter(fun(x) = x - x != 0.0 && x == x && x < 0.0).len > 0;
+    if finite.len < values.len {
+        left = max(left, 3 - (after + 1));
+        left = max(left, 3 + (if negative_inf { 1 } else { 0 }) - (after + 1));
+    }
+    let width = left + after + 1;
+    let mut texts: string[] = [];
+    let mut next = 0;
+    for x of values {
+        if x != x || x - x != 0.0 {
+            let text = if x != x { "nan" } else if x < 0.0 { "-inf" } else { "inf" };
+            texts.push(" ".repeat(width - text.char_count()) + text);
+        } else {
+            let part = parts[next];
+            next = next + 1;
+            let pad = " ".repeat(left - part.whole.char_count()) + part.whole + ".";
+            if scientific {
+                let fraction = part.fraction + "0".repeat(right - part.fraction.char_count());
+                let exp = part.exp_digits;
+                texts.push(
+                    pad + fraction + "e" + part.exp_sign + "0".repeat(
+                        exp_width - exp.char_count(),
+                    ) + exp,
+                );
+            } else {
+                texts.push(pad + part.fraction + " ".repeat(right - part.fraction.char_count()));
+            }
+        }
+    }
+    texts
+}
+
+// A finite float's text in pieces: the whole part with its sign, the digits
+// after the point (trailing zeros trimmed), and for scientific notation the
+// exponent's sign and digits.
+struct Part {
+    whole: string,
+    fraction: string,
+    exp_sign: string,
+    exp_digits: string,
+}
+
+// `x` positionally: its shortest digits when they need at most 8 decimals,
+// else rounded to 8 from its exact value, ties to even.
+fun positional_part(x: f64): Part {
+    let sign = if is_negative(x) { "-" } else { "" };
+    let size = if is_negative(x) { -x } else { x };
+    let shortest = digits_of("{size}");
+    let decimals = shortest.digits.len - 1 - shortest.exponent;
+    let text = if decimals <= PRECISION { plain(shortest) } else { "{size:.8}" };
+    let (whole, fraction) = split_point(text);
+    Part { whole: sign + whole, fraction: trim_zeros(fraction), exp_sign: "", exp_digits: "" }
+}
+
+// `x` in scientific notation: its shortest mantissa when it has at most 9
+// significant digits, else rounded to 9 from its exact value, ties to even.
+fun scientific_part(x: f64): Part {
+    let sign = if is_negative(x) { "-" } else { "" };
+    let size = if is_negative(x) { -x } else { x };
+    let shortest = digits_of("{size}");
+    let d = if shortest.digits.len <= PRECISION + 1 { shortest } else { rounded(size) };
+    let digits = if d.digits.len == 0 { "0" } else { d.digits };
+    let exponent = if d.digits.len == 0 { 0 } else { d.exponent };
+    Part {
+        whole: sign + digits.slice(0, 1),
+        fraction: digits.slice(1, digits.len),
+        exp_sign: if exponent < 0 { "-" } else { "+" },
+        exp_digits: "{if exponent < 0 { -exponent } else { exponent }}",
+    }
+}
+
+// `size` rounded to 9 significant digits, ties to even, from its exact value.
+// Lugha's precision formatting is exact up to 1024 decimals, which hold every
+// digit of a float above about 1e-292; below that the digits past 1024 are
+// rounded first, which could only change a result whose digits ran on as
+// hundreds of 9s or 0s.
+fun rounded(size: f64): Digits {
+    let exact = digits_of("{size:.1024}");
+    let keep = PRECISION + 1;
+    let all = numbers(exact.digits);
+    if all.len <= keep {
+        return exact;
+    }
+    // Past the kept digits: more than half the last place, exactly half, or
+    // less.
+    let mut beyond_half = all[keep] > 5;
+    if all[keep] == 5 {
+        for i in keep + 1..all.len {
+            if all[i] != 0 {
+                beyond_half = true;
+            }
+        }
+    }
+    let half = all[keep] == 5 && !beyond_half;
+    let mut kept: i64[] = range(0, keep).map(fun(i) = all[i]).collect();
+    let mut exponent = exact.exponent;
+    if beyond_half || half && kept[keep - 1] % 2 == 1 {
+        // Add one in the last place, carrying; 999999999 becomes 1 at the next
+        // power of ten.
+        let mut i = keep - 1;
+        while i >= 0 && kept[i] == 9 {
+            kept[i] = 0;
+            i = i - 1;
+        }
+        if i < 0 {
+            kept = [1];
+            exponent = exponent + 1;
+        } else {
+            kept[i] = kept[i] + 1;
+        }
+    }
+    let text = kept.map(fun(d) = "{d}").join("");
+    Digits { digits: trim_zeros(text), exponent }
+}
+
+// Each decimal digit of `text`, as a number.
+fun numbers(text: string): i64[] = range(0, text.len).map(
+    fun(i) = parse_i64(text.slice(i, i + 1)).unwrap_or(0),
+).collect();
+
+// The digits and exponent of a non-negative number as Lugha writes it, such
+// as `0.00195`, `15000000000.0` or `1.0e-300`.
+fun digits_of(text: string): Digits {
+    let (mantissa, power) = match text.index_of("e") {
+        .Some(at) => (text.slice(0, at), parse_i64(text.slice(at + 1, text.len)).unwrap_or(0)),
+        .None => (text, 0),
+    };
+    let (whole, fraction) = split_point(mantissa);
+    let all = whole + fraction;
+    let mut first = 0;
+    while first < all.len && all.slice(first, first + 1) == "0" {
+        first = first + 1;
+    }
+    if first == all.len {
+        return Digits { digits: "", exponent: 0 };
+    }
+    Digits {
+        digits: trim_zeros(all.slice(first, all.len)),
+        exponent: whole.len - 1 - first + power,
+    }
+}
+
+// `d` written positionally, as `123.45` or `0.00195`.
+fun plain(d: Digits): string {
+    if d.digits.len == 0 {
+        return "0.";
+    }
+    let n = d.digits.len;
+    if d.exponent < 0 {
+        return "0." + "0".repeat(-d.exponent - 1) + d.digits;
+    }
+    if d.exponent + 1 >= n {
+        return d.digits + "0".repeat(d.exponent + 1 - n) + ".";
+    }
+    d.digits.slice(0, d.exponent + 1) + "." + d.digits.slice(d.exponent + 1, n)
+}
+
+// The text before and after the point; nothing after when there is none.
+fun split_point(text: string): (string, string) = match text.index_of(".") {
+    .Some(at) => (text.slice(0, at), text.slice(at + 1, text.len)),
+    .None => (text, ""),
+};
+
+// `text` without its trailing zeros.
+fun trim_zeros(text: string): string {
+    let mut end = text.len;
+    while end > 0 && text.slice(end - 1, end) == "0" {
+        end = end - 1;
+    }
+    text.slice(0, end)
+}
+
+// Whether `x` has its sign bit set, which -0.0 has too.
+fun is_negative(x: f64): bool = x < 0.0 || x == 0.0 && 1.0 / x < 0.0;
+
+// The larger of `a` and `b`.
+fun max(a: i64, b: i64): i64 = if a > b { a } else { b };

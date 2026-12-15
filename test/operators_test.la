@@ -16,16 +16,16 @@ fun square(): gw.NdArray<f64> = made(gw.from([2, 2], [1.0, 2.0, 3.0, 4.0]));
 @test
 fun each_operator_combines_every_value_with_the_float() {
     let x = quarters();
-    assert_eq("{x * 2.0}", "array([0.0, 0.5, 1.0, 1.5, 2.0])");
-    assert_eq("{x + 1.0}", "array([ 1.0, 1.25,  1.5, 1.75,  2.0])");
-    assert_eq("{x - 1.0}", "array([ -1.0, -0.75,  -0.5, -0.25,   0.0])");
-    assert_eq("{x / 4.0}", "array([   0.0, 0.0625,  0.125, 0.1875,   0.25])");
+    assert_eq("{x * 2.0}", "array([0. , 0.5, 1. , 1.5, 2. ])");
+    assert_eq("{x + 1.0}", "array([1.  , 1.25, 1.5 , 1.75, 2.  ])");
+    assert_eq("{x - 1.0}", "array([-1.  , -0.75, -0.5 , -0.25,  0.  ])");
+    assert_eq("{x / 4.0}", "array([0.    , 0.0625, 0.125 , 0.1875, 0.25  ])");
 }
 
 @test
 fun operators_keep_a_2d_shape() {
     let m = square();
-    assert_eq("{m * 10.0}", "array([[10.0, 20.0],\n       [30.0, 40.0]])");
+    assert_eq("{m * 10.0}", "array([[10., 20.],\n       [30., 40.]])");
     assert_eq((m + 1.0).shape(), [2, 2]);
     assert_eq((m - 1.0).shape(), [2, 2]);
     assert_eq((m / 2.0).shape(), [2, 2]);
@@ -33,14 +33,14 @@ fun operators_keep_a_2d_shape() {
 
 @test
 fun negation_turns_every_sign() {
-    assert_eq("{-quarters()}", "array([ -0.0, -0.25,  -0.5, -0.75,  -1.0])");
-    assert_eq("{-square()}", "array([[-1.0, -2.0],\n       [-3.0, -4.0]])");
+    assert_eq("{-quarters()}", "array([-0.  , -0.25, -0.5 , -0.75, -1.  ])");
+    assert_eq("{-square()}", "array([[-1., -2.],\n       [-3., -4.]])");
 }
 
 @test
 fun operators_chain() {
     let x = quarters();
-    assert_eq("{-(x * 2.0) + 1.0}", "array([ 1.0,  0.5,  0.0, -0.5, -1.0])");
+    assert_eq("{-(x * 2.0) + 1.0}", "array([ 1. ,  0.5,  0. , -0.5, -1. ])");
 }
 
 @test
@@ -49,22 +49,22 @@ fun compound_assignment_changes_only_that_array() {
     let mut y = x;
     y *= 10.0;
     y += 1.0;
-    assert_eq("{y}", "array([ 1.0,  3.5,  6.0,  8.5, 11.0])");
+    assert_eq("{y}", "array([ 1. ,  3.5,  6. ,  8.5, 11. ])");
     assert_eq("{x}", "{quarters()}");
 }
 
 @test
 fun dividing_by_zero_follows_ieee_754() {
     let x = made(gw.from([3], [1.0, -1.0, 0.0]));
-    assert_eq("{x / 0.0}", "array([ inf, -inf,  NaN])");
+    assert_eq("{x / 0.0}", "array([ inf, -inf,  nan])");
 }
 
 @test
 fun operators_keep_0d_and_empty_shapes() {
     let none: i64[] = [];
     let z = made(gw.from(none, [3.0]));
-    assert_eq("{z * 2.0}", "array(6.0)");
-    assert_eq("{-z}", "array(-3.0)");
+    assert_eq("{z * 2.0}", "array(6.)");
+    assert_eq("{-z}", "array(-3.)");
     let e = made(gw.zeros<f64>([0, 3]));
     assert_eq((e + 1.0).shape(), [0, 3]);
     assert_eq((-e).shape(), [0, 3]);
