@@ -82,3 +82,4 @@ public import searching {
 };
 public import slicing { Slice, slice };
 public import sorting { argsort, sort };
+public import statistics { std, std_axes, std_axis, var, var_axes, var_axis };

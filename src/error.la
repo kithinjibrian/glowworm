@@ -131,6 +131,11 @@ public enum ArrayError {
      * out of order or not finite, or a negative deviation. Holds the reason.
      */
     BadDistribution(string),
+    /**
+     * A variance's `correction` is negative or not finite, or leaves nothing
+     * to divide by for the number of values. Holds the reason.
+     */
+    BadCorrection(string),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -162,6 +167,7 @@ impl Display for ArrayError {
         .AtOutOfRange(position, axis, shape) => "index {position} is out of range for axis {axis} of shape {shape.debug()}",
         .CantParse(text, line, column) => "\"{text}\" at line {line}, column {column} isn't a number",
         .RaggedLine(line, found, expected) => "line {line} has {found} values where the first has {expected}",
+        .BadCorrection(reason) => "bad correction: {reason}",
         .BadDistribution(reason) => "no distribution: {reason}",
         .NotCsvShape(shape) => "shape {shape.debug()} needs one or two axes to be written as CSV",
         .NotOneAxis(shape) => "shape {shape.debug()} must have exactly one axis",

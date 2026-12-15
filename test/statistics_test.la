@@ -1,0 +1,105 @@
+/** Tests for standard deviation and variance, each against NumPy's var and std. */
+import glowworm as gw;
+import std.math;
+import std.random;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// A 1-D float array of `values`.
+fun floats(values: f64[]): gw.NdArray<f64> = made(gw.from([values.len], values));
+
+// [2, 4, 4, 4, 5, 5, 7, 9].
+fun eight(): gw.NdArray<f64> = floats([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]);
+
+// [[1, 2, 3], [4, 6, 11]].
+fun m(): gw.NdArray<f64> = made(gw.from([2, 3], [1.0, 2.0, 3.0, 4.0, 6.0, 11.0]));
+
+@test
+fun whole_array_spread_with_each_correction() {
+    assert_eq(made(gw.var(eight(), 0.0)), 4.0);
+    assert_eq(made(gw.std(eight(), 0.0)), 2.0);
+    assert_eq(made(gw.var(eight(), 1.0)), 4.571428571428571);
+    assert_eq(made(gw.std(eight(), 1.5)), 2.2188007849009166);
+    assert_eq(
+        made(gw.var(floats([1.0e9 + 1.0, 1.0e9 + 2.0, 1.0e9 + 3.0]), 0.0)),
+        0.6666666666666666,
+    );
+}
+
+@test
+fun spread_along_axes() {
+    assert_eq("{made(gw.var_axis(m(), 0, 0.0, false))}", "array([ 2.25,  4.  , 16.  ])");
+    assert_eq("{made(gw.var_axis(m(), 1, 1.0, true))}", "array([[ 1.],\n       [13.]])");
+    assert_eq("{made(gw.std_axis(m(), -1, 0.0, false))}", "array([0.81649658, 2.94392029])");
+    assert_eq(made(gw.var_axes(m(), [0, 1], 0.0, false)).values(), [10.916666666666666]);
+    let cube = gw.map(
+        made(gw.reshape(made(gw.arange(0, 24, 1)), [2, 3, 4])),
+        fun(v) = math.pow(v.round<f64>(), 1.5),
+    );
+    assert_eq(
+        "{made(gw.std_axes(cube, [0, 2], 0.0, false))}",
+        "array([24.17363185, 30.64194668, 35.79349122])",
+    );
+    assert_eq(made(gw.std_axes(cube, [2, 0], 0.0, true)).shape(), [1, 3, 1]);
+}
+
+@test
+fun one_value_nan_and_infinity() {
+    assert_eq(made(gw.var(made(gw.full([], 3.0)), 0.0)), 0.0);
+    let nan = made(gw.var(floats([0.0 / 0.0, 1.0]), 0.0));
+    assert(nan != nan);
+    let inf = made(gw.std(floats([1.0 / 0.0, 1.0]), 0.0));
+    assert(inf != inf);
+}
+
+@test
+fun empty_arrays_and_bad_corrections_are_refused() {
+    let bad = fun(reason: string) = Some(gw.ArrayError.BadCorrection(reason));
+    assert_eq(
+        error_of(gw.var(made(gw.zeros<f64>([0])), 0.0)),
+        Some(gw.ArrayError.EmptyArray("var")),
+    );
+    assert_eq(
+        error_of(gw.std_axis(made(gw.zeros<f64>([3, 0])), 1, 0.0, false)),
+        Some(gw.ArrayError.EmptyArray("std")),
+    );
+    assert_eq(error_of(gw.var(eight(), -1.0)), bad("correction -1.0 is negative"));
+    assert_eq(error_of(gw.std(eight(), 0.0 / 0.0)), bad("correction NaN isn't finite"));
+    assert_eq(
+        error_of(gw.var(floats([1.0]), 1.0)),
+        bad("correction 1.0 leaves nothing to divide by for 1 values"),
+    );
+    assert_eq(
+        error_of(gw.var_axis(m(), 0, 2.0, false)),
+        bad("correction 2.0 leaves nothing to divide by for 2 values"),
+    );
+    assert_eq(
+        error_of(gw.var_axis(m(), 2, 0.0, false)),
+        Some(gw.ArrayError.AxisOutOfRange(2, [2, 3])),
+    );
+    assert_eq(
+        error_of(gw.std_axes(m(), [1, -1], 0.0, false)),
+        Some(gw.ArrayError.RepeatedAxis([1, -1], [2, 3])),
+    );
+    assert_eq(
+        "{gw.ArrayError.BadCorrection("correction 1.0 is too large")}",
+        "bad correction: correction 1.0 is too large",
+    );
+}
+
+@test
+fun random_normal_values_have_their_spread() {
+    let mut rng = random.seeded(21);
+    let spread = made(gw.std(made(gw.normal(mut rng, 5.0, 3.0, [1000])), 0.0));
+    assert(math.abs(spread - 3.0) < 0.2);
+}

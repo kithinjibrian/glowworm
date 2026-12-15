@@ -1,0 +1,134 @@
+/**
+ * How spread out values are: variance and standard deviation over a whole
+ * array or along axes, as the array API's `var` and `std` give them, by
+ * NumPy's two passes.
+ */
+
+import array { NdArray };
+import error { ArrayError };
+import reduce_axis { each_checked, lanes, non_empty };
+import scalar { Float, Scalar };
+
+/**
+ * The variance of `a`'s values: the sum of their squared differences from
+ * their mean, divided by `N - correction` for `N` values. A `correction` of 0
+ * gives a population's variance, NumPy's default, and 1 a sample's. Both sums
+ * are added in pairs, as `sum` adds, the mean first, so the result is NumPy's
+ * to the bit. For floats only. A NaN or infinity among the values gives NaN.
+ *
+ * Errors: `EmptyArray` when `a` has no values; `BadCorrection` when
+ * `correction` is negative or not finite, or isn't below `N`.
+ */
+public fun var<T: Float + Scalar + Num + Display>(
+    a: NdArray<T>,
+    correction: T,
+): Result<T, ArrayError> {
+    if a.size() == 0 {
+        return Err(ArrayError.EmptyArray("var"));
+    }
+    let divisor = divisor_of(correction, a.size())?;
+    Ok(spread(a.values(), divisor))
+}
+
+/** The standard deviation of `a`'s values: `var`'s square root. Errors: as `var`, naming `std`. */
+public fun std<T: Float + Scalar + Num + Display>(
+    a: NdArray<T>,
+    correction: T,
+): Result<T, ArrayError> {
+    if a.size() == 0 {
+        return Err(ArrayError.EmptyArray("std"));
+    }
+    let divisor = divisor_of(correction, a.size())?;
+    Ok(spread(a.values(), divisor).sqrt())
+}
+
+/**
+ * The variance of each lane of `a` along `axis`, as `var` gives it, with `N`
+ * the axis's length. With `keep`, the axis stays with length 1.
+ *
+ * Errors: as `var`; `EmptyArray` when the axis has length 0;
+ * `AxisOutOfRange` as `mean_axis`.
+ */
+public fun var_axis<T: Float + Scalar + Num + Display>(
+    a: NdArray<T>,
+    axis: i64,
+    correction: T,
+    keep: bool,
+): Result<NdArray<T>, ArrayError> = var_axes(a, [axis], correction, keep);
+
+/** The standard deviation of each lane of `a` along `axis`: `var_axis`'s square roots. Errors: as `var_axis`, naming `std`. */
+public fun std_axis<T: Float + Scalar + Num + Display>(
+    a: NdArray<T>,
+    axis: i64,
+    correction: T,
+    keep: bool,
+): Result<NdArray<T>, ArrayError> = std_axes(a, [axis], correction, keep);
+
+/**
+ * The variance of each lane of `a` over the axes in `axes`, read as
+ * `mean_axes` reads them, with `N` the product of their lengths.
+ *
+ * Errors: as `var_axis`; `RepeatedAxis` as `mean_axes`.
+ */
+public fun var_axes<T: Float + Scalar + Num + Display>(
+    a: NdArray<T>,
+    axes: i64[],
+    correction: T,
+    keep: bool,
+): Result<NdArray<T>, ArrayError> {
+    let split = non_empty(lanes(a, axes, keep)?, "var")?;
+    let divisor = divisor_of(correction, split.pattern.len)?;
+    each_checked(split, a.shape(), fun(values) = Ok(spread(values, divisor)))
+}
+
+/** The standard deviation of each lane of `a` over `axes`: `var_axes`'s square roots. Errors: as `var_axes`, naming `std`. */
+public fun std_axes<T: Float + Scalar + Num + Display>(
+    a: NdArray<T>,
+    axes: i64[],
+    correction: T,
+    keep: bool,
+): Result<NdArray<T>, ArrayError> {
+    let split = non_empty(lanes(a, axes, keep)?, "std")?;
+    let divisor = divisor_of(correction, split.pattern.len)?;
+    each_checked(split, a.shape(), fun(values) = Ok(spread(values, divisor).sqrt()))
+}
+
+// `N - correction` for `count` values, once `correction` is finite, not
+// negative, and below `count`.
+fun divisor_of<T: Float + Scalar + Num + Display>(
+    correction: T,
+    count: i64,
+): Result<T, ArrayError> {
+    if correction - correction != T.zero() {
+        return Err(ArrayError.BadCorrection("correction {correction} isn't finite"));
+    }
+    if correction < T.zero() {
+        return Err(ArrayError.BadCorrection("correction {correction} is negative"));
+    }
+    let divisor = T.from_i64(count) - correction;
+    if divisor <= T.zero() {
+        return Err(
+            ArrayError.BadCorrection(
+                "correction {correction} leaves nothing to divide by for {count} values",
+            ),
+        );
+    }
+    Ok(divisor)
+}
+
+// The variance of `values`, none of them missing, over `divisor`, by NumPy's
+// steps: the mean, a sum added in pairs over the count; each value's
+// difference from it, squared; their sum, added in pairs. Taking differences
+// from the finished mean keeps the precision a one-pass sum of squares loses.
+fun spread<T: Float + Scalar + Num>(values: T[], divisor: T): T {
+    let mean = total(values) / T.from_i64(values.len);
+    let squares = values.map(fun(x) = (x - mean) * (x - mean));
+    total(squares) / divisor
+}
+
+// The sum of `values`, added in pairs. A float sum can't overflow, so
+// `add_up` always gives one.
+fun total<T: Float + Scalar + Num>(values: T[]): T = match T.add_up(values) {
+    .Ok(sum) => sum,
+    .Err(_) => T.zero(),
+};

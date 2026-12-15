@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Variance and standard deviation:** `var(a, correction)` and `std(a, correction)`, with `var_axis`, `std_axis`, `var_axes` and `std_axes`, give how spread out values are, by NumPy's two passes and to its bit. `correction` is 0 for a population and 1 for a sample. A correction that leaves nothing to divide by is the new `BadCorrection` error.
 - **Faster element-by-element operations:** `+`, `-`, `*`, `/`, the comparisons, `where`, `maximum` and the rest fill their result in one loop, with the overflow check inside it, and are four to nine times faster: `a + b` on a million floats went from about 38 ms to 5, and `ints * ints + 1` from 84 ms to 10. Results and errors are unchanged. `examples/speed.la` times them.
 - **Operators between arrays:** `a + b`, `a - b`, `a * b` broadcast as `add`, `subtract` and `multiply` do, for integers and floats, and `a / b` divides floats. Integer arrays now take `a + 1`, `a - 1`, `a * 2` and `-a` too. An operator can't return an error, so it panics with the error its named function returns, for shapes that can't be broadcast together or an integer overflow; the named functions are still the checked way.
 - **Weighted picks:** `weighted_choice(mut rng, a, shape, axis, replace, weights)` picks slices as `choice` does, each with the chance its weight gives it, with or without repeats. Weights are any non-negative numbers, divided by their total, so counts work as they are.
