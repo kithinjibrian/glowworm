@@ -1,0 +1,75 @@
+/**
+ * Picking positions along one axis, in any order and with repeats, as the
+ * array API's `take` does. Writing to them is `NdArray.set_take`.
+ */
+
+import array { NdArray, trusted };
+import error { ArrayError };
+import manip { normalize_axis };
+
+/**
+ * The positions in `indices` along `axis` of `a`, as the array API's `take`
+ * picks them: in any order, repeated or not, negative ones counting from the
+ * end. The result's shape is `a`'s axes before `axis`, then `indices`'
+ * shape, then `a`'s axes after `axis`, so a one-axis `indices` keeps the
+ * rank and a 0-D one drops the axis. It is a new array.
+ *
+ * Errors: `AxisOutOfRange` when `axis` isn't one of `a`'s, counting back
+ * from -1; `AtOutOfRange` holding the first position, in `indices`'
+ * row-major order, outside the axis, the axis and `a`'s shape.
+ */
+public fun take<T>(
+    a: NdArray<T>,
+    indices: NdArray<i64>,
+    axis: i64,
+): Result<NdArray<T>, ArrayError> {
+    let (shape, places) = placed(a.shape(), indices, axis)?;
+    let values = a.values();
+    Ok(trusted(shape, places.map(fun(p) = values[p])))
+}
+
+// The shape `take` gives for an array of `shape`, and the row-major position
+// in that array of each value it reads, in the result's row-major order; or
+// the axis's or a position's error.
+fun placed(shape: i64[], indices: NdArray<i64>, axis: i64): Result<(i64[], i64[]), ArrayError> {
+    let at = match normalize_axis(axis, shape.len) {
+        .Some(at) => at,
+        .None => {
+            return Err(ArrayError.AxisOutOfRange(axis, shape));
+        }
+    };
+    let length = shape[at];
+    let mut positions: i64[] = [];
+    for position of indices.values() {
+        let p = if position < 0 { position + length } else { position };
+        if p < 0 || p >= length {
+            return Err(ArrayError.AtOutOfRange(position, at, shape));
+        }
+        positions.push(p);
+    }
+    // In row-major order the axis sits between `outer` blocks, each step
+    // along it `inner` values long.
+    let mut outer = 1;
+    let mut result: i64[] = [];
+    for i in 0..at {
+        outer = outer * shape[i];
+        result.push(shape[i]);
+    }
+    for length_here of indices.shape() {
+        result.push(length_here);
+    }
+    let mut inner = 1;
+    for i in at + 1..shape.len {
+        inner = inner * shape[i];
+        result.push(shape[i]);
+    }
+    let mut places: i64[] = [];
+    for o in 0..outer {
+        for p of positions {
+            for k in 0..inner {
+                places.push((o * length + p) * inner + k);
+            }
+        }
+    }
+    Ok((result, places))
+}

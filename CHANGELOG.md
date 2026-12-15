@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Pick and write by lists of positions:** `take(a, indices, axis)` picks positions along an axis in any order, with repeats and negative positions, as the array API's `take` does, and `a.set_take(indices, axis, values)` writes there, broadcasting `values`.
 - **Pick and write by a mask:** `extract(a, mask)` gives the values where a bool array is true, as NumPy's `a[mask]` does, picking rows or blocks when the mask covers only the leading axes; `a.set_mask(mask, values)` writes there, broadcasting `values`. A mask that doesn't fit is the new error `CantMask`.
 - **Reduce over several axes at once:** `sum_axes`, `prod_axes`, `min_axes`, `max_axes`, `mean_axes`, `all_axes` and `any_axes` take a list of axes, in any order, as the array API's tuple of axes does; an empty list reduces nothing.
 - **`floor_divide` and `remainder` take floats,** with NumPy's results to the last bit, infinities and signed zeros included; a float divisor of zero gives infinity or NaN, not an error. Integers are unchanged. **The `Integer` interface is now `FloorDivisible`:** a type of your own that had `impl gw.Integer for T {}` needs `impl gw.FloorDivisible for T {}` instead.

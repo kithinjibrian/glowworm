@@ -1,0 +1,139 @@
+/** Tests for picking and writing by lists of positions, each against NumPy's result. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]].
+fun m(): gw.NdArray<i64> = made(gw.reshape(made(gw.arange(0, 12, 1)), [3, 4]));
+
+// [2, 3, 4], counting up from 0.
+fun cube(): gw.NdArray<i64> = made(gw.reshape(made(gw.arange(0, 24, 1)), [2, 3, 4]));
+
+// A 1-D list of positions.
+fun at(positions: i64[]): gw.NdArray<i64> = made(gw.from([positions.len], positions));
+
+// `a` taken at `positions` along `axis`, printed.
+fun taken(
+    a: gw.NdArray<i64>,
+    positions: gw.NdArray<i64>,
+    axis: i64,
+): string = "{made(gw.take(a, positions, axis))}";
+
+@test
+fun take_picks_positions_in_any_order() {
+    assert_eq(
+        taken(m(), at([2, 0, 2]), 0),
+        "array([[ 8,  9, 10, 11],\n       [ 0,  1,  2,  3],\n       [ 8,  9, 10, 11]])",
+    );
+    assert_eq(taken(m(), at([-1, 1]), 1), "array([[ 3,  1],\n       [ 7,  5],\n       [11,  9]])");
+    assert_eq(
+        taken(cube(), at([1]), 1),
+        "array([[[ 4,  5,  6,  7]],\n\n       [[16, 17, 18, 19]]])",
+    );
+}
+
+@test
+fun the_shape_of_indices_replaces_the_axis() {
+    let square = made(gw.from([2, 2], [0, 3, 1, 2]));
+    let result = made(gw.take(m(), square, 1));
+    assert_eq(result.shape(), [3, 2, 2]);
+    assert_eq(
+        "{result}",
+        "array([[[ 0,  3],\n        [ 1,  2]],\n\n       [[ 4,  7],\n        [ 5,  6]],\n\n       [[ 8, 11],\n        [ 9, 10]]])",
+    );
+    assert_eq(taken(m(), made(gw.full([], 1)), 0), "array([4, 5, 6, 7])");
+    assert_eq(taken(made(gw.arange(0, 5, 1)), made(gw.full([], 3)), 0), "array(3)");
+}
+
+@test
+fun no_positions_give_an_empty_axis() {
+    let none: i64[] = [];
+    assert_eq(made(gw.take(m(), at(none), 0)).shape(), [0, 4]);
+    assert_eq(made(gw.take(m(), at(none), 1)).shape(), [3, 0]);
+    assert_eq(made(gw.take(made(gw.zeros<i64>([0, 2])), at(none), 0)).shape(), [0, 2]);
+}
+
+@test
+fun positions_and_axes_out_of_range_are_refused() {
+    assert_eq(
+        error_of(gw.take(m(), at([0, 3]), 0)),
+        Some(gw.ArrayError.AtOutOfRange(3, 0, [3, 4])),
+    );
+    assert_eq(error_of(gw.take(m(), at([-4]), 0)), Some(gw.ArrayError.AtOutOfRange(-4, 0, [3, 4])));
+    assert_eq(error_of(gw.take(m(), at([0]), 2)), Some(gw.ArrayError.AxisOutOfRange(2, [3, 4])));
+    assert_eq(
+        error_of(gw.take(made(gw.full([], 5)), at([0]), 0)),
+        Some(gw.ArrayError.AxisOutOfRange(0, [])),
+    );
+    assert_eq(
+        error_of(gw.take(made(gw.zeros<i64>([0, 2])), at([0]), 0)),
+        Some(gw.ArrayError.AtOutOfRange(0, 0, [0, 2])),
+    );
+}
+
+@test
+fun take_reads_through_views() {
+    let t = made(gw.matrix_transpose(m()));
+    assert_eq(taken(t, at([3, 0]), 0), "array([[ 3,  7, 11],\n       [ 0,  4,  8]])");
+    let flipped = made(gw.slice(m(), [gw.Slice.Range(i64.MAX, i64.MIN, -1)]));
+    assert_eq(
+        taken(flipped, at([0, -1]), 1),
+        "array([[ 8, 11],\n       [ 4,  7],\n       [ 0,  3]])",
+    );
+}
+
+@test
+fun set_take_writes_to_the_positions() {
+    let mut a = m();
+    assert_eq(a.set_take(at([2, 0]), 0, made(gw.full([], -1))), Ok(()));
+    assert_eq(
+        "{a}",
+        "array([[-1, -1, -1, -1],\n       [ 4,  5,  6,  7],\n       [-1, -1, -1, -1]])",
+    );
+    let mut b = m();
+    let columns = made(gw.from([3, 2], [1, 2, 3, 4, 5, 6]));
+    assert_eq(b.set_take(at([3, 1]), 1, columns), Ok(()));
+    assert_eq(
+        "{b}",
+        "array([[ 0,  2,  2,  1],\n       [ 4,  4,  6,  3],\n       [ 8,  6, 10,  5]])",
+    );
+    let mut c = m();
+    assert_eq(c.set_take(at([0, 0, 2]), 1, at([10, 20, 30])), Ok(()));
+    assert_eq(
+        "{c}",
+        "array([[20,  1, 30,  3],\n       [20,  5, 30,  7],\n       [20,  9, 30, 11]])",
+    );
+}
+
+@test
+fun set_take_errors_and_writes_stay_apart() {
+    let mut a = m();
+    assert_eq(
+        a.set_take(at([5]), 0, made(gw.full([], 0))),
+        Err(gw.ArrayError.AtOutOfRange(5, 0, [3, 4])),
+    );
+    assert_eq(a.set_take(at([0]), 0, at([1, 2])), Err(gw.ArrayError.CantBroadcastTo([2], [1, 4])));
+    assert_eq("{a}", "{m()}");
+    let original = m();
+    let mut t = made(gw.matrix_transpose(original));
+    assert_eq(t.set_take(at([0]), 0, made(gw.full([], 9))), Ok(()));
+    assert_eq(
+        "{t}",
+        "array([[ 9,  9,  9],\n       [ 1,  5,  9],\n       [ 2,  6, 10],\n       [ 3,  7, 11]])",
+    );
+    assert_eq("{original}", "{m()}");
+    let mut r = made(gw.arange(0, 4, 1));
+    let same = r;
+    assert_eq(r.set_take(at([3, 2, 1, 0]), 0, same), Ok(()));
+    assert_eq("{r}", "array([3, 2, 1, 0])");
+}

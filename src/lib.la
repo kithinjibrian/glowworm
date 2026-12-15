@@ -41,6 +41,7 @@ public import math {
     tan,
     trunc,
 };
+public import indexing { take };
 public import join { concat, stack };
 public import linalg { matmul, vecdot };
 public import mask { extract };
