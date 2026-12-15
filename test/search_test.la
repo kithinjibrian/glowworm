@@ -1,0 +1,121 @@
+/** Tests for searchsorted and the unique functions, each against NumPy's result. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// A 1-D float array of `values`.
+fun floats(values: f64[]): gw.NdArray<f64> = made(gw.from([values.len], values));
+
+// [1, 2, 2, 3].
+fun edges(): gw.NdArray<f64> = floats([1.0, 2.0, 2.0, 3.0]);
+
+// [2, nan, -0, 1, 0, 2, nan, 1]: repeats, NaNs and both zeros.
+fun mixed(): gw.NdArray<f64> {
+    let nan = 0.0 / 0.0;
+    floats([2.0, nan, -0.0, 1.0, 0.0, 2.0, nan, 1.0])
+}
+
+@test
+fun searchsorted_finds_the_first_or_last_place() {
+    let values = floats([0.0, 2.0, 2.5]);
+    assert_eq("{made(gw.searchsorted(edges(), values, gw.Side.Left))}", "array([0, 1, 3])");
+    assert_eq("{made(gw.searchsorted(edges(), values, gw.Side.Right))}", "array([0, 3, 3])");
+    let square = made(gw.from([2, 2], [0.0, 2.0, 3.0, 9.0]));
+    assert_eq(
+        "{made(gw.searchsorted(edges(), square, gw.Side.Left))}",
+        "array([[0, 1],\n       [3, 4]])",
+    );
+    assert_eq(
+        "{made(gw.searchsorted(edges(), square, gw.Side.Right))}",
+        "array([[0, 3],\n       [4, 4]])",
+    );
+    assert_eq(
+        "{made(gw.searchsorted(edges(), made(gw.full([], 2.0)), gw.Side.Right))}",
+        "array(3)",
+    );
+}
+
+@test
+fun searchsorted_puts_nan_last() {
+    let nan = 0.0 / 0.0;
+    let sorted = floats([1.0, 2.0, nan, nan]);
+    let values = floats([nan, 2.0, 5.0]);
+    assert_eq("{made(gw.searchsorted(sorted, values, gw.Side.Left))}", "array([2, 1, 2])");
+    assert_eq("{made(gw.searchsorted(sorted, values, gw.Side.Right))}", "array([4, 2, 2])");
+}
+
+@test
+fun searchsorted_needs_one_axis() {
+    let grid = made(gw.full([2, 2], 1.0));
+    assert_eq(
+        error_of(gw.searchsorted(grid, edges(), gw.Side.Left)),
+        Some(gw.ArrayError.NotOneAxis([2, 2])),
+    );
+    assert_eq(
+        error_of(gw.searchsorted(made(gw.full([], 1.0)), edges(), gw.Side.Right)),
+        Some(gw.ArrayError.NotOneAxis([])),
+    );
+    let none: f64[] = [];
+    assert_eq(
+        "{made(gw.searchsorted(floats(none), floats([1.0, 2.0]), gw.Side.Left))}",
+        "array([0, 0])",
+    );
+}
+
+@test
+fun unique_values_are_sorted_and_distinct() {
+    assert_eq("{gw.unique_values(made(gw.from([6], [4, 1, 4, 2, 1, 9])))}", "array([1, 2, 4, 9])");
+    assert_eq("{gw.unique_values(mixed())}", "array([-0.,  1.,  2., nan, nan])");
+}
+
+@test
+fun counts_inverse_and_first_places() {
+    let counted = gw.unique_counts(mixed());
+    assert_eq("{counted.values}", "array([-0.,  1.,  2., nan, nan])");
+    assert_eq("{counted.counts}", "array([2, 2, 2, 1, 1])");
+    let inverted = gw.unique_inverse(made(gw.reshape(mixed(), [2, 4])));
+    assert_eq("{inverted.values}", "array([-0.,  1.,  2., nan, nan])");
+    assert_eq("{inverted.inverse_indices}", "array([[2, 3, 0, 1],\n       [0, 2, 4, 1]])");
+    let all = gw.unique_all(mixed());
+    assert_eq("{all.indices}", "array([2, 3, 0, 1, 6])");
+    assert_eq("{all.inverse_indices}", "array([2, 3, 0, 1, 0, 2, 4, 1])");
+    assert_eq("{all.counts}", "array([2, 2, 2, 1, 1])");
+    let ints = gw.unique_all(made(gw.from([5], [3, 1, 3, 0, 1])));
+    assert_eq("{ints.values}", "array([0, 1, 3])");
+    assert_eq("{ints.indices}", "array([3, 1, 0])");
+    assert_eq("{ints.inverse_indices}", "array([2, 1, 2, 0, 1])");
+    assert_eq("{ints.counts}", "array([1, 2, 2])");
+}
+
+@test
+fun the_parts_lead_back_to_each_other() {
+    let a = made(gw.from([2, 3], [5, 2, 5, 7, 2, 2]));
+    let all = gw.unique_all(a);
+    assert_eq("{made(gw.take(all.values, all.inverse_indices, 0))}", "{a}");
+    assert_eq("{made(gw.take(gw.flatten(a), all.indices, 0))}", "{all.values}");
+}
+
+@test
+fun empty_0d_and_view_arrays() {
+    let empty = gw.unique_all(made(gw.zeros<f64>([0, 3])));
+    assert_eq(empty.values.shape(), [0]);
+    assert_eq(empty.inverse_indices.shape(), [0, 3]);
+    assert_eq(empty.counts.shape(), [0]);
+    assert_eq("{gw.unique_values(made(gw.full([], 5)))}", "array([5])");
+    assert_eq(gw.unique_inverse(made(gw.full([], 5))).inverse_indices.shape(), []);
+    let t = made(gw.matrix_transpose(made(gw.from([2, 2], [3, 1, 2, 0]))));
+    let all = gw.unique_all(t);
+    assert_eq("{all.values}", "array([0, 1, 2, 3])");
+    assert_eq("{all.indices}", "array([3, 2, 1, 0])");
+    assert_eq("{all.inverse_indices}", "array([[3, 2],\n       [1, 0]])");
+}

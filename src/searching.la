@@ -1,0 +1,162 @@
+/**
+ * Searching: where values would go in a sorted array, and an array's
+ * distinct values, as the array API's `searchsorted` and `unique_*`
+ * functions give them, in `sort`'s order: rising, NaN last.
+ */
+
+import array { NdArray, trusted };
+import error { ArrayError };
+import sorting { sorted_positions };
+
+/** Which of the places that keep an array sorted `searchsorted` gives. */
+public enum Side {
+    /** The first: before the values equal to the one placed. */
+    Left,
+    /** The last: after the values equal to the one placed. */
+    Right,
+}
+
+/**
+ * Where each of `values` would go in `sorted` to keep it in order: with
+ * `Side.Left` before the values equal to it, with `Side.Right` after them.
+ * NaN counts as larger than everything, as `sort` puts it last. The result
+ * has `values`' shape.
+ *
+ * `sorted` must be sorted rising with NaN last, as `sort` gives it. That
+ * isn't checked, since checking would cost more than the search; for an
+ * unsorted `sorted` the places are unspecified, as the array API says.
+ *
+ * Errors: `NotOneAxis` when `sorted` hasn't exactly one axis.
+ */
+public fun searchsorted<T: Num>(
+    sorted: NdArray<T>,
+    values: NdArray<T>,
+    side: Side,
+): Result<NdArray<i64>, ArrayError> {
+    if sorted.ndim() != 1 {
+        return Err(ArrayError.NotOneAxis(sorted.shape()));
+    }
+    let haystack = sorted.values();
+    let places = values.values().map(fun(v) = place(haystack, v, side));
+    Ok(trusted(values.shape(), places))
+}
+
+// How many of `sorted` come before `v`: those below it for `Left`, those not
+// above it for `Right`, by binary search.
+fun place<T: Num>(sorted: T[], v: T, side: Side): i64 {
+    let mut low = 0;
+    let mut high = sorted.len;
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let s = sorted[middle];
+        let goes_after = match side {
+            .Left => before(s, v),
+            .Right => !before(v, s),
+        };
+        if goes_after {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
+// Whether `x` sorts before `y` rising, NaN, the value not equal to itself,
+// last.
+fun before<T: Num>(x: T, y: T): bool {
+    if x != x {
+        return false;
+    }
+    if y != y {
+        return true;
+    }
+    x < y
+}
+
+/** What `unique_counts` gives: the distinct values and how often each occurs. */
+public struct UniqueCounts<T> {
+    /** The distinct values, as `unique_values` gives them. */
+    public values: NdArray<T>,
+    /** How many times each of `values` occurs. */
+    public counts: NdArray<i64>,
+}
+
+/** What `unique_inverse` gives: the distinct values and where each value went. */
+public struct UniqueInverse<T> {
+    /** The distinct values, as `unique_values` gives them. */
+    public values: NdArray<T>,
+    /** For each value of the array, in its shape, its place in `values`. */
+    public inverse_indices: NdArray<i64>,
+}
+
+/** What `unique_all` gives: every part the other `unique_*` functions give. */
+public struct UniqueAll<T> {
+    /** The distinct values, as `unique_values` gives them. */
+    public values: NdArray<T>,
+    /** Where each of `values` first occurs, in the array's row-major order. */
+    public indices: NdArray<i64>,
+    /** For each value of the array, in its shape, its place in `values`. */
+    public inverse_indices: NdArray<i64>,
+    /** How many times each of `values` occurs. */
+    public counts: NdArray<i64>,
+}
+
+/**
+ * The distinct values of `a`, sorted rising with NaN last, as one axis.
+ * Equal values are one, so `-0.0` and `0.0` are one, and the one kept is
+ * the first in `a`'s row-major order. Every NaN is distinct, as the array API
+ * says. Unlike NumPy's `unique_values`, which leaves them unordered, the
+ * values are always sorted.
+ */
+public fun unique_values<T: Num>(a: NdArray<T>): NdArray<T> = unique_all(a).values;
+
+/** The distinct values of `a`, as `unique_values` gives them, with how often each occurs. */
+public fun unique_counts<T: Num>(a: NdArray<T>): UniqueCounts<T> {
+    let all = unique_all(a);
+    UniqueCounts { values: all.values, counts: all.counts }
+}
+
+/**
+ * The distinct values of `a`, as `unique_values` gives them, with each
+ * value's place among them in `a`'s shape, so that `take(values,
+ * inverse_indices, 0)` gives `a`.
+ */
+public fun unique_inverse<T: Num>(a: NdArray<T>): UniqueInverse<T> {
+    let all = unique_all(a);
+    UniqueInverse { values: all.values, inverse_indices: all.inverse_indices }
+}
+
+/**
+ * The distinct values of `a`, as `unique_values` gives them, with where each
+ * first occurs, where each of `a`'s values went, and how often each occurs.
+ */
+public fun unique_all<T: Num>(a: NdArray<T>): UniqueAll<T> {
+    let flat = a.values();
+    // A stable sort keeps equal values in their first order, so the first of
+    // each run is where its value first occurs.
+    let order = sorted_positions(flat, false);
+    let mut values: T[] = [];
+    let mut indices: i64[] = [];
+    let mut counts: i64[] = [];
+    let mut inverse = [0; flat.len];
+    for k in 0..order.len {
+        let p = order[k];
+        // A NaN never equals the one before it, so each starts its own run.
+        let starts = k == 0 || flat[p] != flat[order[k - 1]];
+        if starts {
+            values.push(flat[p]);
+            indices.push(p);
+            counts.push(0);
+        }
+        let run = values.len - 1;
+        counts[run] = counts[run] + 1;
+        inverse[p] = run;
+    }
+    UniqueAll {
+        values: trusted([values.len], values),
+        indices: trusted([indices.len], indices),
+        inverse_indices: trusted(a.shape(), inverse),
+        counts: trusted([counts.len], counts),
+    }
+}

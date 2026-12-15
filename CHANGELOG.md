@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Searching:** `searchsorted(sorted, values, side)` finds where values would go in a sorted array, by binary search, with `gw.Side.Left` or `gw.Side.Right`; `unique_values`, `unique_counts`, `unique_inverse` and `unique_all` give an array's distinct values, sorted, with their counts, first places and where each value went, every NaN distinct as the array API says. A one-axis array was needed and not given is the new error `NotOneAxis`.
 - **Sorting:** `sort(a, axis, descending)` and `argsort(a, axis, descending)` sort each lane along an axis, stably, with NaN last either way, as the array API's `sort` and NumPy's stable sort do.
 - **`glowworm_blas`, fast float `matmul` through OpenBLAS:** a separate package in `blas/` whose `matmul` is a drop-in for glowworm's on `f64`, sending products of two matrices to OpenBLAS (a 400 × 400 product in about 4 ms instead of 2.6 s). A program using it grants `allow = ["ffi"]`; glowworm itself still calls no C. `lughac test` from the top folder now runs its tests too, so it needs OpenBLAS installed.
 - **`values()` is public:** an array's values in row-major order, as one list, for other packages to read.

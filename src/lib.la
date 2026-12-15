@@ -67,5 +67,16 @@ public import reduce_axis {
     sum_axis,
 };
 public import scalar { FloorDivisible, Float, Scalar };
+public import searching {
+    Side,
+    UniqueAll,
+    UniqueCounts,
+    UniqueInverse,
+    searchsorted,
+    unique_all,
+    unique_counts,
+    unique_inverse,
+    unique_values,
+};
 public import slicing { Slice, slice };
 public import sorting { argsort, sort };

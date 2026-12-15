@@ -110,6 +110,8 @@ public enum ArrayError {
      * array's.
      */
     CantMask(i64[], i64[]),
+    /** An array that must have exactly one axis doesn't. Holds its shape. */
+    NotOneAxis(i64[]),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -139,6 +141,7 @@ impl Display for ArrayError {
         .TooManyIndices(count, shape) => "{count} indexes are too many for shape {shape.debug()}",
         .InnerLengthsDiffer(a, b) => "shapes {a.debug()} and {b.debug()} have different inner lengths",
         .AtOutOfRange(position, axis, shape) => "index {position} is out of range for axis {axis} of shape {shape.debug()}",
+        .NotOneAxis(shape) => "shape {shape.debug()} must have exactly one axis",
         .CantMask(mask, shape) => "a mask of shape {mask.debug()} doesn't match the leading axes of shape {shape.debug()}",
     };
 }
