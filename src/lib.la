@@ -67,6 +67,7 @@ public import reduce_axis {
     sum_axes,
     sum_axis,
 };
+public import sampling { integers, normal, uniform };
 public import scalar { FloorDivisible, Float, Scalar };
 public import searching {
     Side,

@@ -86,6 +86,10 @@ fun each_error_names_what_was_wrong() {
         "{gw.ArrayError.NotCsvShape([])}",
         "shape [] needs one or two axes to be written as CSV",
     );
+    assert_eq(
+        "{gw.ArrayError.BadDistribution("low 3 must be below high 3")}",
+        "no distribution: low 3 must be below high 3",
+    );
 }
 
 // Makes an array where any kind of error may come back, as a caller's

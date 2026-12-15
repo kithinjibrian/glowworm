@@ -1,0 +1,114 @@
+/**
+ * Random arrays: values drawn from an `Rng` of Lugha's `std.random` that the
+ * caller makes and passes in, so the same seed always gives the same arrays
+ * and the library takes no capability. The names are NumPy's `Generator`'s.
+ */
+
+import array { NdArray, check_shape, trusted };
+import error { ArrayError };
+import std.random;
+
+/**
+ * An array of `shape` of floats spread evenly over `[low, high)`, drawn from
+ * `rng` in row-major order, so `rng` has moved past them all when this
+ * returns. `low == high` gives `low` everywhere.
+ *
+ * Errors, before anything is drawn: `BadDistribution` when `low` or `high`
+ * isn't finite, `low` is above `high`, or `high - low` is too large for an
+ * `f64`; `NegativeDimension` and `ShapeTooLarge` as `full`.
+ */
+public fun uniform(
+    mut rng: random.Rng,
+    low: f64,
+    high: f64,
+    shape: i64[],
+): Result<NdArray<f64>, ArrayError> {
+    if !finite(low) || !finite(high) {
+        return Err(ArrayError.BadDistribution("low {low} and high {high} must be finite"));
+    }
+    if low > high {
+        return Err(ArrayError.BadDistribution("low {low} is above high {high}"));
+    }
+    let width = high - low;
+    if !finite(width) {
+        return Err(ArrayError.BadDistribution("high {high} minus low {low} is too large"));
+    }
+    let count = check_shape(shape)?;
+    let mut values = [0.0; count];
+    for i in 0..count {
+        values[i] = low + width * rng.uniform();
+    }
+    Ok(trusted(shape, values))
+}
+
+/**
+ * An array of `shape` of floats from the normal distribution with mean
+ * `mean` and standard deviation `std`, drawn from `rng` in row-major order.
+ * `std == 0` gives `mean` everywhere.
+ *
+ * Errors, before anything is drawn: `BadDistribution` when `mean` or `std`
+ * isn't finite or `std` is negative; `NegativeDimension` and
+ * `ShapeTooLarge` as `full`.
+ */
+public fun normal(
+    mut rng: random.Rng,
+    mean: f64,
+    std: f64,
+    shape: i64[],
+): Result<NdArray<f64>, ArrayError> {
+    if !finite(mean) || !finite(std) {
+        return Err(ArrayError.BadDistribution("mean {mean} and std {std} must be finite"));
+    }
+    // `rng.normal` would quietly flip a negative deviation's sign.
+    if std < 0.0 {
+        return Err(ArrayError.BadDistribution("std {std} must not be negative"));
+    }
+    let count = check_shape(shape)?;
+    let mut values = [0.0; count];
+    for i in 0..count {
+        values[i] = rng.normal(mean, std);
+    }
+    Ok(trusted(shape, values))
+}
+
+/**
+ * An array of `shape` of whole numbers in `low..high`, `high` left out, each
+ * equally likely, drawn from `rng` in row-major order. Every range of `i64`s
+ * works, `i64.MIN..i64.MAX` included.
+ *
+ * Errors, before anything is drawn: `BadDistribution` when `low` isn't below
+ * `high`; `NegativeDimension` and `ShapeTooLarge` as `full`.
+ */
+public fun integers(
+    mut rng: random.Rng,
+    low: i64,
+    high: i64,
+    shape: i64[],
+): Result<NdArray<i64>, ArrayError> {
+    if low >= high {
+        return Err(ArrayError.BadDistribution("low {low} must be below high {high}"));
+    }
+    let count = check_shape(shape)?;
+    // `rng.between` overflows when `high - low` is past `i64.MAX`. Such a range
+    // holds more than half of all `i64`s, so drawing any `i64` until one lands
+    // in it takes under two tries on average and keeps every value as likely.
+    let fits = high.checked_sub(low).is_some();
+    let mut values = [0; count];
+    for i in 0..count {
+        values[i] = if fits { rng.between(low, high) } else { wide(mut rng, low, high) };
+    }
+    Ok(trusted(shape, values))
+}
+
+// Any `i64` from `rng`, drawn again until it's in `low..high`.
+fun wide(mut rng: random.Rng, low: i64, high: i64): i64 {
+    loop {
+        let value = rng.next_u64().truncate<i64>();
+        if value >= low && value < high {
+            return value;
+        }
+    }
+}
+
+// Whether `x` is neither infinite nor NaN.
+fun finite(x: f64): bool = x - x == 0.0;
