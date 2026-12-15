@@ -69,7 +69,7 @@ Slices follow **Python's rules**, which the array API standard uses: stops are e
 
 ## Names
 
-Functions take the array API standard's names, revision 2025.12: `permute_dims`, `matrix_transpose`, `expand_dims`, `squeeze`, `concat`, `stack`, `broadcast_to`, `matmul`, `vecdot`, `sum`, `argmax`, and so on. The standard is versioned and not tied to Python, and leaves error handling out of scope, so returning a `Result` doesn't conflict with it. Operations are free functions, as `from` is; cheap accessors (`shape()`, `ndim()`, `size()`, `get`) are methods. `from` keeps its name: it is the standard's `asarray`.
+Functions take the array API standard's names, revision 2025.12: `permute_dims`, `matrix_transpose`, `expand_dims`, `squeeze`, `concat`, `stack`, `broadcast_to`, `matmul`, `vecdot`, `sum`, `argmax`, and so on. The standard is versioned and not tied to Python, and leaves error handling out of scope, so returning a `Result` doesn't conflict with it. Operations are free functions, as `from` is; cheap accessors (`shape()`, `ndim()`, `size()`, `get`) are methods, and so are the writes, `set` and `set_slice`: a `mut self` method writes in place, while a free function taking and giving back an array copies all its values on every call, even written `a = f(a, …)`. `from` keeps its name: it is the standard's `asarray`.
 
 ## Reductions
 

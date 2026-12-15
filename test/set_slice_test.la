@@ -1,0 +1,117 @@
+/** Tests for writing into the part of an array a slice names. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// An array of `shape` holding `values`, printed, to compare a result with.
+fun expected(shape: i64[], values: i64[]): string = "{made(gw.from(shape, values))}";
+
+// [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]].
+fun m(): gw.NdArray<i64> = made(gw.reshape(made(gw.arange(0, 12, 1)), [3, 4]));
+
+// A 0-D array holding `value`.
+fun one(value: i64): gw.NdArray<i64> = made(gw.full([], value));
+
+@test
+fun values_are_broadcast_to_the_part() {
+    let mut a = m();
+    made(a.set_slice([gw.Slice.At(0)], one(-1)));
+    assert_eq("{a}", expected([3, 4], [-1, -1, -1, -1, 4, 5, 6, 7, 8, 9, 10, 11]));
+    made(a.set_slice([gw.Slice.All, gw.Slice.At(-1)], made(gw.from([3], [100, 200, 300]))));
+    assert_eq("{a}", expected([3, 4], [-1, -1, -1, 100, 4, 5, 6, 200, 8, 9, 10, 300]));
+    made(
+        a.set_slice(
+            [gw.Slice.Range(1, i64.MAX, 1), gw.Slice.Range(0, 2, 1)],
+            made(gw.from([2], [7, 8])),
+        ),
+    );
+    assert_eq("{a}", expected([3, 4], [-1, -1, -1, 100, 7, 8, 6, 200, 7, 8, 10, 300]));
+}
+
+@test
+fun items_name_the_part_as_slice_reads_it() {
+    let mut a = m();
+    made(
+        a.set_slice(
+            [gw.Slice.At(0), gw.Slice.Range(-1, i64.MIN, -1)],
+            made(gw.from([4], [1, 2, 3, 4])),
+        ),
+    );
+    assert_eq("{made(gw.slice(a, [gw.Slice.At(0)]))}", "array([4, 3, 2, 1])");
+    let mut b = m();
+    made(b.set_slice([gw.Slice.Ellipsis, gw.Slice.At(1)], one(0)));
+    assert_eq("{b}", expected([3, 4], [0, 0, 2, 3, 4, 0, 6, 7, 8, 0, 10, 11]));
+    let mut c = m();
+    made(c.set_slice([gw.Slice.NewAxis, gw.Slice.At(2)], made(gw.from([1, 4], [9, 9, 9, 9]))));
+    assert_eq("{made(gw.slice(c, [gw.Slice.At(2)]))}", "array([9, 9, 9, 9])");
+}
+
+@test
+fun no_items_replace_every_value() {
+    let mut a = m();
+    let none: gw.Slice[] = [];
+    made(a.set_slice(none, made(gw.zeros<i64>([3, 4]))));
+    assert_eq("{a}", "{made(gw.zeros<i64>([3, 4]))}");
+}
+
+@test
+fun an_empty_part_writes_nothing() {
+    let mut a = m();
+    made(a.set_slice([gw.Slice.Range(2, 1, 1)], one(-1)));
+    assert_eq("{a}", "{m()}");
+}
+
+@test
+fun an_error_leaves_the_array_unchanged() {
+    let mut a = m();
+    assert_eq(
+        error_of(a.set_slice([gw.Slice.All, gw.Slice.At(0)], made(gw.from([2], [1, 2])))),
+        Some(gw.ArrayError.CantBroadcastTo([2], [3])),
+    );
+    assert_eq(
+        error_of(a.set_slice([gw.Slice.At(3)], one(0))),
+        Some(gw.ArrayError.AtOutOfRange(3, 0, [3, 4])),
+    );
+    assert_eq(
+        error_of(a.set_slice([gw.Slice.At(0), gw.Slice.At(0), gw.Slice.At(0)], one(0))),
+        Some(gw.ArrayError.TooManyIndices(3, [3, 4])),
+    );
+    assert_eq(
+        error_of(a.set_slice([gw.Slice.Ellipsis, gw.Slice.Ellipsis], one(0))),
+        Some(gw.ArrayError.TwoEllipses),
+    );
+    assert_eq(
+        error_of(a.set_slice([gw.Slice.Range(0, 3, 0)], one(0))),
+        Some(gw.ArrayError.ZeroStep(0, 3)),
+    );
+    assert_eq("{a}", "{m()}");
+}
+
+@test
+fun values_sharing_the_arrays_values_are_read_as_they_were() {
+    // Lugha refuses `a.set_slice(items, a)`; a copy shares a's values until
+    // the first write, and must still give the old ones.
+    let mut a = m();
+    let same = a;
+    let reversed = [gw.Slice.Range(-1, i64.MIN, -1)];
+    made(a.set_slice(reversed, same));
+    assert_eq("{a}", expected([3, 4], [8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3]));
+}
+
+@test
+fun a_copy_taken_before_keeps_its_values() {
+    let mut a = m();
+    let before = a;
+    made(a.set_slice([gw.Slice.At(1)], one(0)));
+    assert_eq("{before}", "{m()}");
+}

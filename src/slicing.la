@@ -3,8 +3,8 @@
  * position, a stretch, all of an axis, a new axis of length 1, or an
  * ellipsis for every axis not named. The values read are copied.
  *
- * Doesn't write into part of an array, and doesn't pick by lists of
- * positions or by masks.
+ * Writing into part of an array is `NdArray.set_slice`, with the positions
+ * worked out here. Doesn't pick by lists of positions or by masks.
  */
 
 import array { NdArray, trusted };
@@ -46,7 +46,16 @@ public enum Slice {
  * with a step of 0.
  */
 public fun slice<T>(a: NdArray<T>, items: Slice[]): Result<NdArray<T>, ArrayError> {
-    let shape = a.shape();
+    let (shape, offsets) = selection(a.shape(), items)?;
+    let values = a.values();
+    Ok(trusted(shape, offsets.map(fun(at) = values[at])))
+}
+
+// The part of an array of `shape` that `items` name: its shape, and the
+// offset in the array's row-major values of each position in it, in its own
+// row-major order; or the items' error. `slice` reads these offsets and
+// `set_slice` writes them.
+fun selection(shape: i64[], items: Slice[]): Result<(i64[], i64[]), ArrayError> {
     let expanded = expand(items, shape)?;
     // For each of a's axes, the positions to read; and the result's shape.
     let mut picks: i64[][] = [];
@@ -81,7 +90,7 @@ public fun slice<T>(a: NdArray<T>, items: Slice[]): Result<NdArray<T>, ArrayErro
             .Ellipsis => {}
         }
     }
-    Ok(trusted(result, read(a.values(), shape, picks)))
+    Ok((result, offsets(shape, picks)))
 }
 
 // `items` with the `Ellipsis` replaced by the `All`s it stands for, and
@@ -156,14 +165,15 @@ fun clip(bound: i64, step: i64, length: i64): i64 {
     }
 }
 
-// The values at every combination of `picks`, one list of positions per axis
-// of `shape`, in row-major order: an odometer over the lists, last fastest.
-fun read<T>(values: T[], shape: i64[], picks: i64[][]): T[] {
+// The offsets, in an array of `shape`, of every combination of `picks`, one
+// list of positions per axis, in row-major order: an odometer over the lists,
+// last fastest.
+fun offsets(shape: i64[], picks: i64[][]): i64[] {
     let mut total = 1;
     for positions of picks {
         total = total * positions.len;
     }
-    let mut taken: T[] = [];
+    let mut taken: i64[] = [];
     if total == 0 {
         return taken;
     }
@@ -178,7 +188,7 @@ fun read<T>(values: T[], shape: i64[], picks: i64[][]): T[] {
         for axis in 0..picks.len {
             offset = offset + picks[axis][index[axis]] * strides[axis];
         }
-        taken.push(values[offset]);
+        taken.push(offset);
         let mut axis = picks.len - 1;
         while axis >= 0 {
             index[axis] = index[axis] + 1;
