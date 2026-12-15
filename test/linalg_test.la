@@ -1,0 +1,122 @@
+/** Tests for matrix products and dot products, each against NumPy's result. */
+import glowworm as gw;
+
+// The value in `r`, or a panic naming the error.
+fun made<T>(r: Result<T, gw.ArrayError>): T = match r {
+    .Ok(value) => value,
+    .Err(e) => panic("{e}"),
+};
+
+// The error in `r`, or `None` when it's `Ok`.
+fun error_of<T>(r: Result<T, gw.ArrayError>): Option<gw.ArrayError> = match r {
+    .Ok(_) => None,
+    .Err(error) => Some(error),
+};
+
+// An array of `shape` holding `values`, printed, to compare a result with.
+fun expected(shape: i64[], values: i64[]): string = "{made(gw.from(shape, values))}";
+
+// [[0, 1, 2], [3, 4, 5]].
+fun a(): gw.NdArray<i64> = made(gw.from([2, 3], [0, 1, 2, 3, 4, 5]));
+
+// [[0, 1], [2, 3], [4, 5]].
+fun b(): gw.NdArray<i64> = made(gw.from([3, 2], [0, 1, 2, 3, 4, 5]));
+
+// [1, 2, 3].
+fun v(): gw.NdArray<i64> = made(gw.from([3], [1, 2, 3]));
+
+@test
+fun matmul_of_two_matrices() {
+    assert_eq("{made(gw.matmul(a(), b()))}", expected([2, 2], [10, 13, 28, 40]));
+}
+
+@test
+fun a_1d_argument_is_a_row_or_a_column() {
+    assert_eq("{made(gw.matmul(a(), v()))}", "array([ 8, 26])");
+    let w = made(gw.from([2], [1, -1]));
+    assert_eq("{made(gw.matmul(w, a()))}", "array([-3, -3, -3])");
+    assert_eq("{made(gw.matmul(v(), v()))}", "array(14)");
+}
+
+@test
+fun stacks_of_matrices_broadcast() {
+    let stack = made(gw.reshape(made(gw.arange(0, 12, 1)), [2, 2, 3]));
+    assert_eq(
+        "{made(gw.matmul(stack, b()))}",
+        expected([2, 2, 2], [10, 13, 28, 40, 46, 67, 64, 94]),
+    );
+    let left = made(gw.ones<i64>([3, 1, 2, 3]));
+    let right = made(gw.ones<i64>([4, 3, 5]));
+    let product = made(gw.matmul(left, right));
+    assert_eq(product.shape(), [3, 4, 2, 5]);
+    assert_eq(made(gw.min(product)), 3);
+    assert_eq(made(gw.max(product)), 3);
+}
+
+@test
+fun empty_lengths() {
+    let left = made(gw.ones<i64>([2, 0]));
+    let right = made(gw.ones<i64>([0, 3]));
+    assert_eq("{made(gw.matmul(left, right))}", expected([2, 3], [0, 0, 0, 0, 0, 0]));
+    assert_eq(made(gw.matmul(made(gw.ones<i64>([0, 3])), b())).shape(), [0, 2]);
+}
+
+@test
+fun a_float_product() {
+    let x = made(gw.from([1, 3], [0.1, 0.2, 0.3]));
+    let y = made(gw.from([3, 1], [0.4, 0.5, 0.6]));
+    assert_eq(made(made(gw.matmul(x, y)).get([0, 0])), 0.32);
+}
+
+@test
+fun vecdot_along_the_last_axis() {
+    assert_eq("{made(gw.vecdot(a(), v()))}", "array([ 8, 26])");
+    let left = made(gw.ones<i64>([2, 1, 3]));
+    let right = made(gw.ones<i64>([4, 3]));
+    assert_eq("{made(gw.vecdot(left, right))}", expected([2, 4], [3, 3, 3, 3, 3, 3, 3, 3]));
+}
+
+@test
+fun bad_shapes_and_overflow_are_refused() {
+    let none: i64[] = [];
+    let z = made(gw.from(none, [2]));
+    assert_eq(error_of(gw.matmul(z, a())), Some(gw.ArrayError.TooFewAxes(1, none)));
+    assert_eq(error_of(gw.matmul(a(), z)), Some(gw.ArrayError.TooFewAxes(1, none)));
+    assert_eq(error_of(gw.vecdot(z, v())), Some(gw.ArrayError.TooFewAxes(1, none)));
+    assert_eq(
+        error_of(gw.matmul(a(), a())),
+        Some(gw.ArrayError.InnerLengthsDiffer([2, 3], [2, 3])),
+    );
+    let w = made(gw.from([2], [1, -1]));
+    assert_eq(error_of(gw.vecdot(a(), w)), Some(gw.ArrayError.InnerLengthsDiffer([2, 3], [2])));
+    let left = made(gw.ones<i64>([2, 2, 3]));
+    let right = made(gw.ones<i64>([3, 3, 2]));
+    assert_eq(
+        error_of(gw.matmul(left, right)),
+        Some(gw.ArrayError.ShapeMismatch([2, 2, 3], [3, 3, 2])),
+    );
+    let rows = made(gw.ones<i64>([2, 3]));
+    assert_eq(
+        error_of(gw.vecdot(rows, made(gw.ones<i64>([3, 3])))),
+        Some(gw.ArrayError.ShapeMismatch([2, 3], [3, 3])),
+    );
+    let big = made(gw.full([1, 2], i64.MAX));
+    assert_eq(
+        error_of(gw.matmul(big, made(gw.full([2, 1], 2)))),
+        Some(gw.ArrayError.Overflow([0, 0])),
+    );
+    // [0, 1] overflows first in loop order, at k = 0; [0, 0] only at k = 1,
+    // but it comes first in row-major order.
+    let x = made(gw.from([1, 2], [2, 1]));
+    let y = made(gw.from([2, 2], [1, i64.MAX, i64.MAX, 0]));
+    assert_eq(error_of(gw.matmul(x, y)), Some(gw.ArrayError.Overflow([0, 0])));
+}
+
+@test
+fun the_originals_are_unchanged() {
+    let first = a();
+    let second = b();
+    let _ = made(gw.matmul(first, second));
+    assert_eq("{first}", "{a()}");
+    assert_eq("{second}", "{b()}");
+}

@@ -1,0 +1,141 @@
+/**
+ * Products of matrices and of vectors: `matmul` for matrices and stacks of
+ * them, `vecdot` for dot products along the last axis. Plain loops in i-k-j
+ * order; integer arithmetic is checked.
+ *
+ * Doesn't call BLAS: fast multiply belongs to a separate package.
+ */
+
+import array { NdArray, check_shape, trusted };
+import arith { all_fit };
+import broadcast { broadcast_positions, together };
+import error { ArrayError };
+import scalar { Scalar };
+
+/**
+ * The matrix product of `a` and `b`, as the array API defines it. A 1-D `a`
+ * of length `k` is a row `[1, k]` and a 1-D `b` a column `[k, 1]`, each added
+ * axis removed from the result after. The last two axes multiply, `[n, k]`
+ * by `[k, m]` giving `[n, m]`, each value the sum over `k` of the products in
+ * order of `k`; the axes before them are broadcast together and lead the
+ * result.
+ *
+ * Errors: `TooFewAxes` for a 0-D argument; `InnerLengthsDiffer` when `a`'s
+ * last length isn't `b`'s second to last; `ShapeMismatch` holding both
+ * shapes when the leading axes can't be broadcast; `ShapeTooLarge` for a
+ * result too large; `Overflow` holding the first index, in row-major order,
+ * whose product or running sum doesn't fit.
+ */
+public fun matmul<T: Scalar>(a: NdArray<T>, b: NdArray<T>): Result<NdArray<T>, ArrayError> {
+    let (sa, sb) = (a.shape(), b.shape());
+    least_one_axis(sa)?;
+    least_one_axis(sb)?;
+    let left = if sa.len == 1 { [1, sa[0]] } else { sa };
+    let right = if sb.len == 1 { [sb[0], 1] } else { sb };
+    if left[left.len - 1] != right[right.len - 2] {
+        return Err(ArrayError.InnerLengthsDiffer(sa, sb));
+    }
+    let (batch, values) = products(a.values(), left, b.values(), right, sa, sb)?;
+    // The result's shape without the axes added for 1-D arguments.
+    let mut shape = batch;
+    if sa.len > 1 {
+        shape.push(left[left.len - 2]);
+    }
+    if sb.len > 1 {
+        shape.push(right[right.len - 1]);
+    }
+    all_fit(trusted(shape, values))
+}
+
+/**
+ * The dot product of `a` and `b` along the last axis of each, the other axes
+ * broadcast together; the last axis is removed.
+ *
+ * Errors: `TooFewAxes` for a 0-D argument; `InnerLengthsDiffer` when the
+ * last lengths differ; `ShapeMismatch` holding both shapes when the other
+ * axes can't be broadcast; `ShapeTooLarge`; `Overflow` as for `matmul`.
+ */
+public fun vecdot<T: Scalar>(a: NdArray<T>, b: NdArray<T>): Result<NdArray<T>, ArrayError> {
+    let (sa, sb) = (a.shape(), b.shape());
+    least_one_axis(sa)?;
+    least_one_axis(sb)?;
+    let k = sa[sa.len - 1];
+    if sb[sb.len - 1] != k {
+        return Err(ArrayError.InnerLengthsDiffer(sa, sb));
+    }
+    // Each vector of a as a row [1, k] and of b as a column [k, 1], so each
+    // product is a 1×1 matrix: the dot product.
+    let mut left = sa;
+    left[left.len - 1] = 1;
+    left.push(k);
+    let mut right = sb;
+    right.push(1);
+    let (batch, values) = products(a.values(), left, b.values(), right, sa, sb)?;
+    all_fit(trusted(batch, values))
+}
+
+// `TooFewAxes` when `shape` is 0-D.
+fun least_one_axis(shape: i64[]): Result<i64, ArrayError> = if shape.len == 0 {
+    Err(ArrayError.TooFewAxes(1, shape))
+} else {
+    Ok(0)
+};
+
+// The products of the matrices in `av`, shaped `left` (`[…, n, k]`), and
+// `bv`, shaped `right` (`[…, k, m]`), the leading axes broadcast: their
+// broadcast shape, and every result matrix's values in row-major order, each
+// `None` where a product or running sum didn't fit. `sa` and `sb` are the
+// caller's shapes, for the errors.
+fun products<T: Scalar>(
+    av: T[],
+    left: i64[],
+    bv: T[],
+    right: i64[],
+    sa: i64[],
+    sb: i64[],
+): Result<(i64[], Option<T>[]), ArrayError> {
+    let (n, k, m) = (left[left.len - 2], left[left.len - 1], right[right.len - 1]);
+    let lead_a: i64[] = range(0, left.len - 2).map(fun(i) = left[i]).collect();
+    let lead_b: i64[] = range(0, right.len - 2).map(fun(i) = right[i]).collect();
+    let batch = match together(lead_a, lead_b) {
+        .Some(batch) => batch,
+        .None => {
+            return Err(ArrayError.ShapeMismatch(sa, sb));
+        }
+    };
+    let mut full = batch;
+    full.push(n);
+    full.push(m);
+    check_shape(full)?;
+    let from_a = broadcast_positions(lead_a, batch);
+    let from_b = broadcast_positions(lead_b, batch);
+    let mut values: Option<T>[] = [];
+    for p in 0..from_a.len {
+        let base_a = from_a[p] * n * k;
+        let base_b = from_b[p] * k * m;
+        let mut c = [Some(T.zero()); n * m];
+        // i-k-j order: the inner loop walks a row of b and a row of the
+        // result, both in memory order.
+        for i in 0..n {
+            for kk in 0..k {
+                let x = av[base_a + i * k + kk];
+                for j in 0..m {
+                    c[i * m + j] = add_product(c[i * m + j], x, bv[base_b + kk * m + j]);
+                }
+            }
+        }
+        for value of c {
+            values.push(value);
+        }
+    }
+    Ok((batch, values))
+}
+
+// `total + x · y`, or `None` once either step hasn't fit; `None` stays.
+fun add_product<T: Scalar>(total: Option<T>, x: T, y: T): Option<T> = match total {
+    .Some(sum) => match x.checked_mul(y) {
+        .Some(product) => sum.checked_add(product),
+        .None => None,
+    },
+    .None => None,
+};

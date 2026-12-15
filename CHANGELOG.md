@@ -4,6 +4,7 @@ What has shipped, newest first.
 
 ## Unreleased
 
+- **Matrix products:** `matmul(a, b)` multiplies matrices, a matrix by a vector, or stacks of matrices whose leading axes broadcast, as the array API defines it; `vecdot(a, b)` takes dot products along the last axis. Inner lengths that differ are an `InnerLengthsDiffer` error, and an integer result that doesn't fit an `Overflow` at its index.
 - **Slicing:** `slice(a, items)` reads part of an array by Python's rules, one `Slice` item per axis: `At(i)`, `Range(start, stop, step)`, `All`, `NewAxis` and one `Ellipsis`. Bounds past either end are clipped, so `i64.MAX` and `i64.MIN` stand for open ones. A position out of range, too many indexes and two ellipses are errors. The result is a copy.
 - **Joining arrays:** `concat(arrays, axis)` joins arrays end to end along an axis they share, and `stack(arrays, axis)` joins arrays of one shape along a new axis. An empty list is a `NoArrays` error, and an array that doesn't fit the first a `CantJoin` error naming both shapes.
 - **Transpose:** `permute_dims(a, axes)` reorders an array's axes, negative ones counting from the end, and `matrix_transpose(a)` swaps the last two, for a matrix or a stack of them. Both copy. A wrong number of axes is a `WrongAxisCount` error, and `matrix_transpose` of an array with fewer than two axes a `TooFewAxes` error.

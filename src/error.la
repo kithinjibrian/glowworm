@@ -98,6 +98,12 @@ public enum ArrayError {
      * the axis and the shape.
      */
     AtOutOfRange(i64, i64, i64[]),
+    /**
+     * Two arrays to multiply had different inner lengths: for `matmul`, the
+     * first's last and the second's second to last; for `vecdot`, both last.
+     * Holds both shapes.
+     */
+    InnerLengthsDiffer(i64[], i64[]),
 } with Eq
 
 /** Prints the error as a sentence naming the shapes, counts, indexes or axes involved. */
@@ -125,6 +131,7 @@ impl Display for ArrayError {
         .CantJoin(first, other) => "shapes {first.debug()} and {other.debug()} can't be joined",
         .TwoEllipses => "a slice can have only one ellipsis",
         .TooManyIndices(count, shape) => "{count} indexes are too many for shape {shape.debug()}",
+        .InnerLengthsDiffer(a, b) => "shapes {a.debug()} and {b.debug()} have different inner lengths",
         .AtOutOfRange(position, axis, shape) => "index {position} is out of range for axis {axis} of shape {shape.debug()}",
     };
 }

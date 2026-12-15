@@ -60,6 +60,10 @@ fun each_error_names_what_was_wrong() {
     assert_eq("{gw.ArrayError.NoArrays}", "there are no arrays to join");
     assert_eq("{gw.ArrayError.TwoEllipses}", "a slice can have only one ellipsis");
     assert_eq(
+        "{gw.ArrayError.InnerLengthsDiffer([2, 3], [2, 3])}",
+        "shapes [2, 3] and [2, 3] have different inner lengths",
+    );
+    assert_eq(
         "{gw.ArrayError.TooManyIndices(3, [3, 4])}",
         "3 indexes are too many for shape [3, 4]",
     );
